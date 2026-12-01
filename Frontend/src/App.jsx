@@ -23,6 +23,7 @@ import JobMarketplace from "./pages/JobMarketplace";
 import JobDetail from "./pages/JobDetail";
 import JobForm from "./pages/JobForm";
 import Profile from "./pages/Profile";
+import WorkspaceSection from "./pages/WorkspaceSection";
 
 function App() {
   return (
@@ -73,6 +74,15 @@ function App() {
 
             {/* Shared Protected Routes */}
             <Route element={<ProtectedRoute />}>
+              {["search", "notifications", "finances", "messages"].map(
+                (section) => (
+                  <Route
+                    key={section}
+                    path={`/${section}`}
+                    element={<WorkspaceSection section={section} />}
+                  />
+                ),
+              )}
               <Route
                 path="/profile"
                 element={

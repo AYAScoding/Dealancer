@@ -1,6 +1,9 @@
-import React, { createContext, useState, useEffect } from "react";
+import { createContext, useState, useEffect } from "react";
 import api from "../services/api";
+import { accountError } from "../services/accountErrors";
 
+// The context and provider share this module for existing consumers.
+// eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
@@ -15,7 +18,7 @@ export const AuthProvider = ({ children }) => {
         try {
           const res = await api.get("/auth/me/");
           setUser(res.data);
-        } catch (error) {
+        } catch {
           console.error("Failed to fetch user, token likely expired/invalid.");
           setUser(null);
         }
@@ -34,19 +37,46 @@ export const AuthProvider = ({ children }) => {
     return () => window.removeEventListener("auth-expired", handleAuthExpired);
   }, []);
 
-  const login = async (email, password) => {
-    try {
-      const res = await api.post("/auth/login/", { email, password });
-      const { user, tokens } = res.data;
+  const finishLogin = ({ user, tokens }) => {
+    if (!user || !tokens?.access || !tokens?.refresh)
+      throw new Error("Invalid login response");
+    localStorage.setItem("accessToken", tokens.access);
+    localStorage.setItem("refreshToken", tokens.refresh);
+    setUser(user);
+    return { success: true, user };
+  };
 
-      localStorage.setItem("accessToken", tokens.access);
-      localStorage.setItem("refreshToken", tokens.refresh);
-      setUser(user);
-      return { success: true, user }; // ← return user so callers can read .role
+  const confirmTwoFactor = async (ephemeral_token, otp_code) => {
+    try {
+      const { data } = await api.post("/auth/2fa/confirm/", {
+        ephemeral_token,
+        otp_code,
+      });
+      return finishLogin(data);
     } catch (error) {
       return {
         success: false,
-        message: error.response?.data?.error || "Login failed.",
+        message: accountError(error),
+        expired:
+          error.response?.data?.code === "session_expired" ||
+          error.response?.data?.detail === "Session expired.",
+      };
+    }
+  };
+
+  const login = async (email, password) => {
+    try {
+      const res = await api.post("/auth/login/", { email, password });
+      if (res.data.requires_2fa)
+        return {
+          requires_2fa: true,
+          ephemeral_token: res.data.ephemeral_token,
+        };
+      return finishLogin(res.data);
+    } catch (error) {
+      return {
+        success: false,
+        message: accountError(error, "Unable to sign in. Please try again."),
       };
     }
   };
@@ -93,9 +123,19 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser, setUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        confirmTwoFactor,
+        register,
+        logout,
+        refreshUser,
+        setUser,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
 };
-

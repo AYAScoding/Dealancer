@@ -2,6 +2,62 @@ from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
 from .models import CustomUser
 
+import warnings
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+
+from django.core.files.base import ContentFile
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+
+class SafePhotoField(serializers.FileField):
+    MAX_BYTES = 2 * 1024 * 1024
+    MAX_PIXELS = 12_000_000
+    ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+
+    def to_internal_value(self, data):
+        upload = super().to_internal_value(data)
+
+        if upload.size > self.MAX_BYTES:
+            raise serializers.ValidationError("Photo must be 2 MB or smaller.")
+        if Path(upload.name).suffix.lower() not in self.ALLOWED_EXTENSIONS:
+            raise serializers.ValidationError("Choose a JPG or PNG photo.")
+
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+
+                upload.seek(0)
+                with Image.open(upload, formats=("JPEG", "PNG")) as probe:
+                    if probe.width * probe.height > self.MAX_PIXELS:
+                        raise serializers.ValidationError(
+                            "Photo dimensions are too large."
+                        )
+                    if getattr(probe, "n_frames", 1) != 1:
+                        raise serializers.ValidationError(
+                            "Animated images are not supported."
+                        )
+                    probe.verify()
+
+                upload.seek(0)
+                with Image.open(upload, formats=("JPEG", "PNG")) as decoded:
+                    decoded.load()
+                    image = ImageOps.exif_transpose(decoded).convert("RGBA")
+
+                image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                clean = Image.new("RGB", image.size, "white")
+                clean.paste(image, mask=image.getchannel("A"))
+
+                output = BytesIO()
+                clean.save(output, format="JPEG", quality=85, optimize=True)
+
+        except (UnidentifiedImageError, OSError, ValueError,
+                Image.DecompressionBombWarning, Image.DecompressionBombError):
+            raise serializers.ValidationError("This is not a valid JPG or PNG photo.")
+
+        return ContentFile(output.getvalue(), name=f"{uuid4().hex}.jpg")
+
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
@@ -50,6 +106,7 @@ class SkillSerializer(serializers.ModelSerializer):
 
 # --- Freelancer Profile ---
 class FreelancerProfileSerializer(serializers.ModelSerializer):
+    photo = SafePhotoField(required=False)
     skills = SkillSerializer(many=True, read_only=True)
     skill_ids = serializers.PrimaryKeyRelatedField(
         queryset=Skill.objects.all(),
@@ -147,6 +204,7 @@ class FreelancerProfileSerializer(serializers.ModelSerializer):
 
 # --- Client Profile ---
 class ClientProfileSerializer(serializers.ModelSerializer):
+    photo = SafePhotoField(required=False)
     class Meta:
         model = ClientProfile
         fields = [
@@ -155,3 +213,4 @@ class ClientProfileSerializer(serializers.ModelSerializer):
             "website",
             "photo",
         ]
+        

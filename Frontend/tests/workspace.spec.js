@@ -75,6 +75,7 @@ async function fixture(page, role = "FREELANCER", options = {}) {
         categories: [category],
         availability: true,
       };
+    else if (path === "/auth/2fa/status/") data = { is_2fa_enabled: false };
     else if (path === "/jobs/" || path === "/jobs/my_jobs/")
       data = options.empty ? [] : [currentJob];
     else if (path === "/jobs/14/") data = currentJob;
@@ -295,4 +296,31 @@ test("API failures show an error rather than an empty marketplace", async ({
     "Service temporarily unavailable",
   );
   await expect(page.getByText("No matching opportunities")).not.toBeVisible();
+});
+
+test("sidebar groups, search modes, placeholders and collapse", async ({ page }) => {
+  await fixture(page, "CLIENT", { contracts: true });
+  await page.goto('/client/dashboard');
+  const nav = page.getByRole('navigation', {name:'Workspace', exact:true});
+  await nav.getByRole('button', {name:'Contracts', exact:true}).click();
+  await nav.getByRole('link', {name:'My contracts'}).click();
+  await expect(page).toHaveURL(/tab=contracts/);
+  await expect(page.getByRole('button', {name:'Contracts 1'})).toHaveAttribute('aria-pressed','true');
+  await nav.getByRole('link', {name:'Search',exact:true}).click();
+  await expect(page.getByText('Talent search is on the way')).toBeVisible();
+  await page.getByRole('button', {name:'Jobs',exact:true}).click();
+  await expect(page.getByRole('heading', {name:job.title})).toBeVisible();
+  await nav.getByRole('link', {name:'Notifications'}).click();
+  await expect(page.getByText('Job alerts are coming soon')).toBeVisible();
+  await page.screenshot({path:'test-results/sidebar-desktop.png', animations:'disabled'});
+  await page.getByRole('button', {name:'Collapse sidebar'}).click();
+  await expect(page.locator('.workspace')).toHaveClass(/nav-collapsed/);
+  await page.getByRole('button', {name:'Expand sidebar'}).click();
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button', {name:'Open navigation'}).click();
+  await page.screenshot({path:'test-results/sidebar-mobile.png', animations:'disabled'});
+  await nav.getByRole('link', {name:'Messages'}).click();
+  await expect(page.getByText('Messaging is coming soon')).toBeVisible();
+  await expect(page.locator('.workspace-nav')).not.toHaveClass(/is-open/);
+  await noOverflow(page);
 });

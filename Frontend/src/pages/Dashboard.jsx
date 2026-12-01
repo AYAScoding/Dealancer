@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowUpRight,
   BriefcaseBusiness,
@@ -30,7 +30,9 @@ export default function Dashboard() {
   const [data, setData] = useState({ jobs: [], bids: [], contracts: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("work");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "contracts" ? "contracts" : "work";
+  const setTab = (value) => setParams({ tab: value });
   const [contract, setContract] = useState(null);
   const [action, setAction] = useState("");
   const [busy, setBusy] = useState(false);

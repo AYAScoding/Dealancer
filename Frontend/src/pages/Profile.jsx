@@ -2,10 +2,10 @@ import { useContext, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
+import ProfilePhoto from "../components/ProfilePhoto";
+import TwoFactorSecurity from "../components/TwoFactorSecurity";
 import {
-  User,
   Plus,
-  Upload,
   AlertCircle,
   X,
   Check,
@@ -23,6 +23,7 @@ export default function Profile() {
   // Profile data state
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [photoSaving, setPhotoSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -40,7 +41,6 @@ export default function Profile() {
   const [website, setWebsite] = useState("");
 
   // Photo uploading states
-  const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
 
   // Skills & Categories loading & searching states
@@ -94,14 +94,6 @@ export default function Profile() {
     }
   }, [user]);
 
-  const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setPhotoFile(file);
-      setPhotoPreview(URL.createObjectURL(file));
-    }
-  };
-
   const toggleCategory = (category) => {
     const isSelected = selectedCategories.some((c) => c.id === category.id);
     if (isSelected) {
@@ -153,6 +145,7 @@ export default function Profile() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving || photoSaving) return;
     setSaving(true);
     setSuccessMsg("");
     setErrorMsg("");
@@ -210,10 +203,6 @@ export default function Profile() {
         formData.append("company_name", companyName);
         formData.append("industry", industry);
         formData.append("website", website);
-      }
-
-      if (photoFile) {
-        formData.append("photo", photoFile);
       }
 
       await api.patch("/auth/me/profile/", formData, {
@@ -322,44 +311,7 @@ export default function Profile() {
             )}
 
             {/* Profile Avatar Upload block */}
-            <div className="flex flex-col sm:flex-row items-center gap-6 pb-6 border-b border-slate-100">
-              <div className="relative group w-24 h-24 rounded-full overflow-hidden bg-slate-100 border-2 border-slate-200 flex items-center justify-center">
-                {photoPreview ? (
-                  <img
-                    src={photoPreview}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <User size={40} className="text-slate-400" />
-                )}
-                <label className="absolute inset-0 bg-black/50 text-white text-xs flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 cursor-pointer transition-opacity">
-                  <Upload size={16} className="mb-1" />
-                  Upload
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoChange}
-                    aria-label="Upload profile photo"
-                    className="sr-only"
-                  />
-                </label>
-              </div>
-              <div className="text-center sm:text-left">
-                <h3 className="font-bold text-slate-900 text-lg">
-                  Profile Photo
-                </h3>
-                <p className="text-xs text-slate-500 mt-1 max-w-sm">
-                  Recommended size: Square JPG or PNG. Click the preview
-                  thumbnail to browse files.
-                </p>
-                {photoFile && (
-                  <span className="inline-block mt-2 bg-slate-100 text-slate-600 px-3 py-1 rounded-full text-xs font-semibold">
-                    {photoFile.name}
-                  </span>
-                )}
-              </div>
-            </div>
+            <ProfilePhoto photo={photoPreview} onSaved={setPhotoPreview} disabled={saving} onBusyChange={setPhotoSaving} />
 
             {/* Adapt fields dynamically based on Freelancer vs. Client */}
             {user?.role === "FREELANCER" ? (
@@ -690,7 +642,7 @@ export default function Profile() {
             )}
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || photoSaving}
               className="bg-primary hover:bg-primary-dark text-white px-8 py-3 rounded-xl font-semibold transition-colors shadow-md items-center gap-2 text-sm flex disabled:opacity-75 cursor-pointer"
             >
               {saving ? (
@@ -704,6 +656,7 @@ export default function Profile() {
             </button>
           </div>
         </form>
+        <TwoFactorSecurity />
       </main>
     </div>
   );

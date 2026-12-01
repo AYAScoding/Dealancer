@@ -35,7 +35,19 @@ Run a separate manual check against Django with real client and freelancer accou
 
 Existing lint findings remain in untouched authentication files (unused imports, context fast-refresh organization, and synchronous state updates inside effects). Dependency audit findings also require a separate upgrade review; no forced dependency upgrades were applied.
 
-## Asset
+## Profile photos and two-factor authentication
+
+Photo uploads save independently from the profile form. The browser checks JPG/PNG and 2 MB limits; the backend validates image content and creates a resized JPEG. Server validation messages appear next to the upload controls. Browser preview URLs are released when replaced or unmounted.
+
+The Security section supports inline enrollment, QR/manual entry, verification, and OTP-protected disabling. Login holds its five-minute challenge in component state; JWTs are stored only after confirmation. Refreshing the login screen starts the credentials step again. Setup secrets are discarded when setup finishes or is cancelled.
+
+Backend confirmation rejects malformed codes, inactive users, changed credentials, expired or reused challenges, and challenges with five failed attempts. Authentication operations are also rate limited. Challenge state uses Django's configured cache: local development uses the default process-local cache. A deployment with multiple workers must configure a shared cache with atomic `add` and `incr` operations, such as Redis. Restarting or clearing the cache expires pending challenges.
+
+Backend regression command, from `Backend/core`: `python manage.py test users.test_account_security`.
+Frontend regression command, from `Frontend`: `npm run test:ui`.
+There are no recovery codes in this implementation; users must retain access to their authenticator.
+
+## Asset source
 
 `public/workspace.jpg` is a locally served workspace photograph from Unsplash:
 https://images.unsplash.com/photo-1497366754035-f200968a6e72
