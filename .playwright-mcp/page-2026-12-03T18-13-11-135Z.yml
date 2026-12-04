@@ -1,0 +1,7 @@
+- banner [ref=f6e5]:
+  - generic [ref=f6e6]:
+    - button "Open navigation" [ref=f6e7] [cursor=pointer]
+    - generic [ref=f6e9]: Workspace
+    - generic [ref=f6e10]: /
+    - strong [ref=f6e11]: Workspace
+  - button "Switch to dark mode" [ref=f6e13] [cursor=pointer]

@@ -1,0 +1,28 @@
+# Dealancer Architecture
+
+## System shape
+
+Dealancer is a local-first, two-sided freelancing marketplace and a senior software engineering graduation project built primarily by one student. It is a React SPA backed by a Django REST Framework modular monolith and PostgreSQL. Optimize for a complete, secure, maintainable application within a realistic academic timeline, not enterprise-scale hypothetical traffic. Follow KISS/YAGNI: choose the simplest reliable solution, keep the monolith, and add patterns, layers, infrastructure, caching, queues or dependencies only for concrete requirements. Preserve security and data integrity. Dealancer is not a payment processor.
+
+## Code ownership
+
+- `Frontend/src/App.jsx`: public/protected routes; `context/AuthContext.jsx`: login, logout, current user and JWT lifecycle; `components/AppShell.jsx`: role-aware shell and navigation.
+- `Frontend/src/components/ui.jsx`: shared accessible UI primitives; `src/index.css`: design tokens, themes, responsive rules and reduced motion; `src/services/`: shared Axios, pagination and error helpers; `src/pages/`: application screens.
+- `Backend/core/core/`: Django settings, root URLs, WSGI/ASGI and Celery configuration.
+- `Backend/core/users/`: UUID/email user, roles, profiles, skill taxonomy, auth/TOTP and profile-photo upload.
+- `Backend/core/jobs/`: jobs, bids, contracts, filters, permissions and hiring notification tasks.
+- PostgreSQL ORM models and committed migrations define the schema. API roots include `/api/auth/`, `/api/jobs/`, `/api/bids/`, `/api/contracts/`, categories and skills; schema/docs are `/api/schema/` and `/api/docs/`.
+
+For UI states, theme behavior, current screens and mock-based frontend coverage, see [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md). It documents frontend details; verify current code before relying on any statement that may have changed.
+
+## Design boundaries
+
+- Keep React state local to components; keep shared authentication in `AuthContext`. Extract hooks/components for real duplication, not speculative frameworks.
+- In DRF, views own request/response behavior and permissions, serializers validate input, and models/migrations enforce persistence constraints. Extract small services within the owning Django app when multi-model workflows grow or are reused; do not add a generic repository layer.
+- Keep hiring and contract transitions explicit; preserve existing profile-creation signals. Use ORM composition and related-object loading (`select_related`, `prefetch_related`, annotations) to avoid N+1 queries and unbounded collection loading. Coordinate pagination changes with frontend counts.
+- Preserve nested read fields and ID-array writes in serializers. Use `services/api.js`, shared UI exports, Lucide, existing theme tokens and responsive/accessibility conventions.
+- Add additive migrations only. Do not rewrite applied migration history, silently switch databases, or reset user data. Check related rows/cascades and rollback/data implications before schema changes.
+
+## Workflow and verification
+
+Important integrations follow the actual architecture: frontend request → shared Axios client → DRF view/permission → serializer validation → ORM transaction/constraints → structured response. External task/email dispatch should occur after a successful transaction commit. UI fixture tests prove UI behavior, not backend authorization or persistence; use backend tests for those guarantees. Use [BUSINESS_RULES.md](BUSINESS_RULES.md) for workflow invariants and [SECURITY.md](SECURITY.md) for access-control requirements.

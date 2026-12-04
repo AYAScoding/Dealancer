@@ -1,0 +1,23 @@
+- generic [ref=e89]:
+  - link "Dealancer" [ref=e90] [cursor=pointer]:
+    - /url: /
+  - generic [ref=e91]:
+    - generic [ref=e92]:
+      - heading "Sign in to Dealancer" [level=2] [ref=e93]
+      - paragraph [ref=e97]:
+        - text: Or
+        - link "create a new account" [ref=e98] [cursor=pointer]:
+          - /url: /register
+    - generic [ref=e101]:
+      - generic [ref=e102]:
+        - generic [ref=e103]: Email address
+        - textbox "Email address" [ref=e105]
+      - generic [ref=e106]:
+        - generic [ref=e107]:
+          - generic [ref=e108]: Password
+          - link "Forgot password?" [ref=e109] [cursor=pointer]:
+            - /url: /forgot-password
+        - generic [ref=e110]:
+          - textbox "Password" [ref=e111]
+          - button "Show password" [ref=e112] [cursor=pointer]
+      - button "Sign in" [ref=e117] [cursor=pointer]

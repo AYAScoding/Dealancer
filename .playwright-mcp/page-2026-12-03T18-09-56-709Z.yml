@@ -1,0 +1,8 @@
+- generic [ref=f2e3]:
+  - link "Dealancer" [ref=f2e4] [cursor=pointer]:
+    - /url: /
+  - generic [ref=f2e6]:
+    - heading "Invalid Link" [level=2] [ref=f2e11]
+    - paragraph [ref=f2e12]: This reset link is invalid or malformed. Please request a new one.
+    - link "Request a New Link" [ref=f2e13] [cursor=pointer]:
+      - /url: /forgot-password

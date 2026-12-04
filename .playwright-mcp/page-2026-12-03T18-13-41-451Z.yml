@@ -1,0 +1,65 @@
+- generic [ref=f7e3]:
+  - banner [ref=f7e4]:
+    - link "Dealancer" [ref=f7e5] [cursor=pointer]:
+      - /url: /
+    - navigation "Public navigation" [ref=f7e7]:
+      - link "Explore expertise" [ref=f7e8] [cursor=pointer]:
+        - /url: "#expertise"
+      - link "Log in" [ref=f7e9] [cursor=pointer]:
+        - /url: /login
+      - link "Get started" [ref=f7e10] [cursor=pointer]:
+        - /url: /register
+  - main [ref=f7e14]:
+    - generic [ref=f7e15]:
+      - img "A bright shared workspace with glass-walled meeting rooms" [ref=f7e16]
+      - generic [ref=f7e17]:
+        - generic [ref=f7e18]: Independent talent. Shared ambition.
+        - heading "Dealancer" [level=1] [ref=f7e20]
+        - heading "Good work starts with the right connection." [level=2] [ref=f7e21]: Good work startswith the right connection.
+        - paragraph [ref=f7e22]: A place for people with ideas and people with the skills to bring them to life.
+        - generic [ref=f7e23]:
+          - textbox "Search opportunities" [ref=f7e27]:
+            - /placeholder: What would you like to work on?
+          - button "Explore" [ref=f7e28] [cursor=pointer]
+        - generic [ref=f7e32]:
+          - link "I'm hiring talent" [ref=f7e33] [cursor=pointer]:
+            - /url: /register
+            - text: I'm hiring talent ↗
+          - link "I'm looking for work" [ref=f7e34] [cursor=pointer]:
+            - /url: /register
+            - text: I'm looking for work ↗
+    - generic [ref=f7e35]:
+      - generic [ref=f7e36]: Make room for your next idea.
+      - strong [ref=f7e37]: Development
+      - strong [ref=f7e38]: Design
+      - strong [ref=f7e39]: Content
+      - strong [ref=f7e40]: Marketing
+      - strong [ref=f7e41]: Business
+    - generic [ref=f7e42]:
+      - paragraph [ref=f7e43]: A world of expertise
+      - heading "The skills your next chapter needs." [level=2] [ref=f7e44]
+      - paragraph [ref=f7e45]: Start with a clear brief. Find a shared direction. Build something worthwhile.
+      - generic [ref=f7e46]:
+        - generic [ref=f7e47]:
+          - heading "Development" [level=3] [ref=f7e52]
+          - paragraph [ref=f7e53]: Websites, applications, and the systems behind them.
+        - generic [ref=f7e54]:
+          - heading "Design & creative" [level=3] [ref=f7e62]
+          - paragraph [ref=f7e63]: Distinct identities and thoughtful digital experiences.
+        - generic [ref=f7e64]:
+          - heading "Writing & content" [level=3] [ref=f7e70]
+          - paragraph [ref=f7e71]: The right words to bring a good idea into focus.
+        - generic [ref=f7e72]:
+          - heading "Business & marketing" [level=3] [ref=f7e75]
+          - paragraph [ref=f7e76]: Fresh thinking to help your next project grow.
+    - generic [ref=f7e77]:
+      - generic [ref=f7e78]:
+        - heading "Your next project starts here." [level=2] [ref=f7e79]
+        - paragraph [ref=f7e80]: Connect through a brief, a proposal, and a shared plan.
+      - link "Join Dealancer" [ref=f7e81] [cursor=pointer]:
+        - /url: /register
+  - contentinfo [ref=f7e85]:
+    - link "Dealancer" [ref=f7e86] [cursor=pointer]:
+      - /url: /
+    - generic [ref=f7e87]: Independent work. Meaningful connections.
+    - generic [ref=f7e88]: © 2026 Dealancer

@@ -2,6 +2,7 @@
 
 ## Design foundation
 
+- Aim for a professional, intuitive and consistent experience across client and freelancer journeys. Prioritize visual hierarchy, typography, spacing, accessibility and clear interaction feedback; reuse the shared system and avoid unnecessary redesign or decorative complexity.
 - Shared workspace navigation for clients and freelancers lives in `src/components/AppShell.jsx`.
 - Theme tokens, responsive layout rules, and reduced-motion support live in `src/index.css`.
 - Reusable buttons, surfaces, badges, feedback states, tabs, and accessible native-dialog drawers live in `src/components/ui.jsx`.

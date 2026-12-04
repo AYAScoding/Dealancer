@@ -120,6 +120,49 @@ async function noOverflow(page) {
   ).toBe(true);
 }
 
+test("mobile navigation contains focus and restores background across close, route and resize", async ({ page }) => {
+  await fixture(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/jobs');
+  const trigger = page.getByRole('button',{name:'Open navigation'});
+  await trigger.click();
+  const dialog = page.getByRole('dialog',{name:'Main navigation'});
+  await expect(dialog.getByRole('button',{name:'Close navigation'})).toBeFocused();
+  await expect(page.locator('.workspace-main')).toHaveAttribute('inert','');
+  for (let i=0;i<30;i++) {
+    await page.keyboard.press(i<15 ? 'Tab' : 'Shift+Tab');
+    expect(await page.evaluate(()=>!!document.activeElement.closest('.workspace-nav'))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(page.locator('.workspace-main')).not.toHaveAttribute('inert','');
+  await trigger.click();
+  await page.locator('.nav-scrim').click({position:{x:380,y:400}});
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await dialog.getByRole('link',{name:'Notifications'}).click();
+  await expect(page).toHaveURL(/notifications/);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.setViewportSize({width:1024,height:900});
+  await expect(page.getByRole('dialog',{name:'Main navigation'})).toHaveCount(0);
+  await expect(page.locator('.workspace-main')).not.toHaveAttribute('inert','');
+  expect(await page.evaluate(()=>document.body.style.overflow)).not.toBe('hidden');
+  await page.setViewportSize({width:390,height:844});
+  await expect(trigger).toHaveAttribute('aria-expanded','false');
+});
+
+test("marketplace columns respond to content width without overflow", async ({page}) => {
+  await fixture(page);
+  await page.goto('/jobs');
+  for (const width of [320,390,768,1024,1440]) {
+    await page.setViewportSize({width,height:900});
+    await expect.poll(() => page.locator('.job-grid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length))
+      .toBe(width < 1024 ? 1 : 2);
+    await noOverflow(page);
+  }
+});
+
 test("landing and login work at desktop and mobile sizes", async ({ page }) => {
   await page.goto("/");
   await expect(

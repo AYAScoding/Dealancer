@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import {
   Bell,
@@ -38,14 +38,58 @@ export default function AppShell() {
     return () => controller.abort();
   }, [user, location.pathname]);
   const [menuPath, setMenuPath] = useState(null);
+  const navRef = useRef(null);
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
   const open = menuPath === location.pathname;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setMenuPath(null);
+    const nav = navRef.current;
+    const trigger = menuButtonRef.current;
+    const media = window.matchMedia("(max-width: 760px)");
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current.focus();
+    const focusable = () =>
+      [...nav.querySelectorAll('a[href], button:not(:disabled), [tabindex="0"]')]
+        .filter((element) =>
+          element.getClientRects().length && getComputedStyle(element).visibility !== "hidden",
+        );
+    const handleKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuPath(null);
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
+    const keepFocusInside = (event) => {
+      if (!nav.contains(event.target)) closeButtonRef.current?.focus();
+    };
+    const closeOnDesktop = () => {
+      if (!media.matches) setMenuPath(null);
+    };
+    document.addEventListener("keydown", handleKey);
+    document.addEventListener("focusin", keepFocusInside);
+    media.addEventListener("change", closeOnDesktop);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      document.removeEventListener("focusin", keepFocusInside);
+      media.removeEventListener("change", closeOnDesktop);
+      document.body.style.overflow = overflow;
+      // Route changes and breakpoint changes must not leave focus on a hidden control.
+      if (trigger?.getClientRects().length) trigger.focus();
+      else nav.querySelector('a[href]')?.focus();
+    };
   }, [open]);
   const [dark, setDark] = useState(
     () => document.documentElement.dataset.theme === "dark",
@@ -121,10 +165,16 @@ export default function AppShell() {
         <button
           className="nav-scrim"
           aria-label="Close navigation"
+          tabIndex={-1}
+          aria-hidden="true"
           onClick={() => setMenuPath(null)}
         />
       )}
       <aside
+        ref={navRef}
+        id="workspace-navigation"
+        role={open ? "dialog" : undefined}
+        aria-modal={open ? true : undefined}
         className={`workspace-nav ${open ? "is-open" : ""}`}
         aria-label="Main navigation"
       >
@@ -148,6 +198,7 @@ export default function AppShell() {
           </button>
           <button
             className="mobile-close icon-button"
+            ref={closeButtonRef}
             aria-label="Close navigation"
             onClick={() => setMenuPath(null)}
           >
@@ -225,14 +276,16 @@ export default function AppShell() {
           </button>
         </div>
       </aside>
-      <div className="workspace-main">
+      <div className="workspace-main" inert={open}>
         <header className="workspace-topbar">
           <div className="topbar-leading">
             <button
               className="mobile-menu icon-button"
+              ref={menuButtonRef}
               onClick={() => setMenuPath(location.pathname)}
               aria-label="Open navigation"
               aria-expanded={open}
+              aria-controls="workspace-navigation"
             >
               <Menu size={21} />
             </button>

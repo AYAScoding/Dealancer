@@ -1,0 +1,94 @@
+- generic [ref=f3e103]:
+  - banner [ref=f3e104]:
+    - generic [ref=f3e105]:
+      - button "Open navigation" [ref=f3e322] [cursor=pointer]
+      - generic [ref=f3e106]: Workspace
+      - generic [ref=f3e107]: /
+      - strong [ref=f3e108]: Workspace
+    - button "Switch to dark mode" [ref=f3e112] [cursor=pointer]
+  - generic [ref=f3e245]:
+    - banner [ref=f3e246]:
+      - generic [ref=f3e247]:
+        - paragraph [ref=f3e248]: The marketplace
+        - heading "Find your next opportunity." [level=1] [ref=f3e249]
+        - paragraph [ref=f3e250]: Discover projects that need your perspective and expertise.
+    - generic [ref=f3e251]:
+      - textbox "Search jobs by title or category" [ref=f3e256]:
+        - /placeholder: Search jobs or expertise
+      - button "Filters" [expanded] [ref=f3e257] [cursor=pointer]
+    - generic [ref=f3e324]:
+      - generic [ref=f3e325]:
+        - text: Category
+        - combobox "Category" [ref=f3e326]:
+          - option "All categories" [selected]
+          - option "Web Development"
+          - option "Mobile Development"
+          - option "Writing & Translation"
+          - option "Cybersecurity"
+          - option "Design"
+          - option "DevOps"
+      - generic [ref=f3e327]:
+        - text: Budget type
+        - combobox "Budget type" [ref=f3e328]:
+          - option "Any budget type" [selected]
+          - option "Fixed price"
+          - option "Hourly"
+      - generic [ref=f3e329]:
+        - text: Sort by
+        - combobox "Sort by" [ref=f3e330]:
+          - option "Newest first" [selected]
+          - option "Highest budget"
+    - generic [ref=f3e259]:
+      - generic [ref=f3e260]: 4 open opportunities
+      - generic [ref=f3e261]: Newest first
+    - generic [ref=f3e338]:
+      - link "Open for proposals Jun 4 Full-Stack / Front-End Focused (Hourly or Milestone-Based) Web Development Mobile Development $50 - $60 Per hour · 0 proposals Deadline 9/16/2026" [ref=f3e339] [cursor=pointer]:
+        - /url: /jobs/14
+        - generic [ref=f3e340]:
+          - generic [ref=f3e341]: Open for proposals
+          - generic [ref=f3e342]: Jun 4
+        - heading "Full-Stack / Front-End Focused (Hourly or Milestone-Based)" [level=2] [ref=f3e343]
+        - generic [ref=f3e344]:
+          - generic [ref=f3e345]: Web Development
+          - generic [ref=f3e346]: Mobile Development
+        - generic [ref=f3e348]:
+          - text: $50 - $60
+          - generic [ref=f3e349]: Per hour · 0 proposals
+        - paragraph [ref=f3e353]: Deadline 9/16/2026
+      - link "Open for proposals Jun 1 TEST Web Development Writing & Translation $12 - $34 Per hour · 1 proposals Deadline 7/4/2026" [ref=f3e354] [cursor=pointer]:
+        - /url: /jobs/12
+        - generic [ref=f3e355]:
+          - generic [ref=f3e356]: Open for proposals
+          - generic [ref=f3e357]: Jun 1
+        - heading "TEST" [level=2] [ref=f3e358]
+        - generic [ref=f3e359]:
+          - generic [ref=f3e360]: Web Development
+          - generic [ref=f3e361]: Writing & Translation
+        - generic [ref=f3e363]:
+          - text: $12 - $34
+          - generic [ref=f3e364]: Per hour · 1 proposals
+        - paragraph [ref=f3e368]: Deadline 7/4/2026
+      - link "Open for proposals Jun 1 HEllo Design DevOps $12 - $13 Per hour · 0 proposals Deadline 7/11/2026" [ref=f3e369] [cursor=pointer]:
+        - /url: /jobs/11
+        - generic [ref=f3e370]:
+          - generic [ref=f3e371]: Open for proposals
+          - generic [ref=f3e372]: Jun 1
+        - heading "HEllo" [level=2] [ref=f3e373]
+        - generic [ref=f3e374]:
+          - generic [ref=f3e375]: Design
+          - generic [ref=f3e376]: DevOps
+        - generic [ref=f3e378]:
+          - text: $12 - $13
+          - generic [ref=f3e379]: Per hour · 0 proposals
+        - paragraph [ref=f3e383]: Deadline 7/11/2026
+      - link "Open for proposals May 24 Secure our companies website Cybersecurity $200 - $300 Fixed budget · 0 proposals Deadline 5/30/2026" [ref=f3e384] [cursor=pointer]:
+        - /url: /jobs/10
+        - generic [ref=f3e385]:
+          - generic [ref=f3e386]: Open for proposals
+          - generic [ref=f3e387]: May 24
+        - heading "Secure our companies website" [level=2] [ref=f3e388]
+        - generic [ref=f3e389]: Cybersecurity
+        - generic [ref=f3e392]:
+          - text: $200 - $300
+          - generic [ref=f3e393]: Fixed budget · 0 proposals
+        - paragraph [ref=f3e397]: Deadline 5/30/2026
