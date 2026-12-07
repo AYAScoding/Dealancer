@@ -353,7 +353,10 @@ class ProfileView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         user = self.request.user
         if user.role == "FREELANCER":
-            profile, created = FreelancerProfile.objects.prefetch_related("skills").get_or_create(user=user)
+            profiles = FreelancerProfile.objects.prefetch_related("skills")
+            if self.request.method == "PATCH":
+                profiles = profiles.select_for_update()
+            profile, created = profiles.get_or_create(user=user)
             return profile
         profile, created = ClientProfile.objects.get_or_create(user=user)
         return profile
@@ -365,6 +368,7 @@ class ProfileView(generics.RetrieveUpdateAPIView):
             return FreelancerProfileSerializer
         return ClientProfileSerializer
 
+    @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)

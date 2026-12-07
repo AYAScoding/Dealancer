@@ -96,7 +96,7 @@ class Bid(models.Model):
     proposed_amount = models.DecimalField(
         max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
     )
-    estimated_days = models.PositiveIntegerField()
+    estimated_days = models.PositiveIntegerField(validators=[MinValueValidator(1)])
 
     # State
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
@@ -105,6 +105,9 @@ class Bid(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(estimated_days__gte=1), name="bid_duration_at_least_one_day"),
+        ]
         # Critical: one bid per freelancer per job
         unique_together = [("job", "freelancer")]
         ordering = ["-created_at"]

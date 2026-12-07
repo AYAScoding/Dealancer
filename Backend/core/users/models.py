@@ -1,5 +1,7 @@
 import uuid
 from django.contrib.auth.models import AbstractUser, BaseUserManager
+from collections import Counter
+
 from django.db import models
 
 
@@ -45,7 +47,12 @@ class CustomUser(AbstractUser):
         if self.role == self.Role.FREELANCER:
             if hasattr(self, "freelancer_profile"):
                 profile = self.freelancer_profile
-                return bool(profile.bio and profile.bio.strip()) and profile.hourly_rate is not None and profile.hourly_rate > 0 and profile.skills.exists()
+                if not (profile.bio.strip() and profile.hourly_rate and profile.hourly_rate > 0):
+                    return False
+                categories = set(profile.categories.values_list("pk", flat=True))
+                counts = Counter(profile.skills.values_list("category_id", flat=True))
+                return (1 <= len(categories) <= 3 and categories == counts.keys()
+                        and all(count <= 5 for count in counts.values()))
             return False
         elif self.role == self.Role.CLIENT:
             if hasattr(self, "client_profile"):

@@ -26,9 +26,17 @@ class CustomUserAdmin(UserAdmin):
         }),
     )
 
+    actions = None
+
+    def has_delete_permission(self, request, obj=None):
+        if obj and (obj.posted_jobs.exists() or obj.submitted_bids.exists()
+                    or obj.client_contracts.exists() or obj.freelancer_contracts.exists()):
+            return False
+        return super().has_delete_permission(request, obj)
+
     def get_readonly_fields(self, request, obj=None):
         if obj:  # editing an existing user
-            return ["date_joined"]
+            return ["date_joined", "role"]
         return []
     
 from .models import (

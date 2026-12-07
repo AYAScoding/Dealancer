@@ -2,7 +2,7 @@
 from rest_framework import serializers
 from .models import Job, Bid, Contract
 from users.models import SkillCategory, Skill
-from users.serializers import SkillCategorySerializer, SkillSerializer
+from users.serializers import SkillCategorySerializer, SkillSerializer, validate_unique_ids
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -90,6 +90,9 @@ class JobDetailSerializer(serializers.ModelSerializer):
     bids = serializers.SerializerMethodField()
     client = serializers.StringRelatedField(read_only=True)
     client_id = serializers.PrimaryKeyRelatedField(source='client', read_only=True)
+
+    validate_category_ids = staticmethod(validate_unique_ids)
+    validate_skill_ids = staticmethod(validate_unique_ids)
 
     class Meta:
         model = Job

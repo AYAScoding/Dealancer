@@ -6,9 +6,17 @@ Verify current source/configuration before acting; this file records known limit
 
 - Django settings contain hardcoded local secrets and DEBUG configuration; configuration hardening/rotation is separate authorized work. TOTP secrets are stored as a plain database field; there is no recovery-code workflow.
 - Default Django cache is process-local and unsuitable for multi-worker 2FA. A deployment needs a shared cache with atomic `add`/`incr`; a Celery/Redis broker does not configure Django's cache.
-- Marketplace API locking covers application writes. Direct ORM and Django admin edits can bypass lifecycle rules. Legacy inconsistent records require separate review. Proposal delivery duration and duplicate taxonomy IDs still need explicit validation.
-- Backend `requirements.txt` omits Celery, a Redis client and a PostgreSQL driver although integrations/configuration reference them. A working local venv does not prove a clean install is reproducible. Resolve manifest gaps only in authorized dependency work.
-- Completed freelancer-profile validation does not fully enforce intended minimum skills per category; see [BUSINESS_RULES.md](BUSINESS_RULES.md). Do not mistake photo-only draft support for completion validation.
+- Direct ORM and SQL writes can bypass marketplace services. Run `python manage.py audit_marketplace` from `Backend/core` to inspect historical lifecycle inconsistencies before deciding how to address individual records.
+
+### Phases 1 and 1.5 local verification (2026-12-07)
+
+The owner authorized removal of disposable Job 2 and Bid 1. A single transaction checked the deletion cascade and removed those records, one job-category link and three job-skill links. The subsequent marketplace audit scanned 10 jobs and reported zero inconsistencies.
+
+All migrations including `jobs.0005_positive_proposal_duration` are applied. Django reported no model drift or system-check issues. All 32 PostgreSQL backend tests passed, including competing hires, rollback, access control, account security and validation. The declared dependencies were installed in the project virtual environment and `pip check` passed.
+
+A temporary local Redis server answered PING. A Celery worker on an isolated queue executed the registered hiring task with nonexistent record IDs. A separate controlled task sent one message via Django's configured SMTP backend to the sender's own mailbox. A read-only inbox search confirmed receipt by its unique marker. Normal hiring notifications still require a running broker and worker. The hiring task suppresses individual email errors, so its success status alone cannot confirm delivery to either participant.
+
+During test teardown a Celery result object retried its Redis connection after the temporary server stopped. Both task results and the inbox receipt had already been verified.
 
 ## Frontend and product
 

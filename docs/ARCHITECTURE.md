@@ -26,3 +26,11 @@ For UI states, theme behavior, current screens and mock-based frontend coverage,
 ## Workflow and verification
 
 Important integrations follow the actual architecture: frontend request → shared Axios client → DRF view/permission → serializer validation → ORM transaction/constraints → structured response. External task/email dispatch should occur after a successful transaction commit. UI fixture tests prove UI behavior, not backend authorization or persistence; use backend tests for those guarantees. Use [BUSINESS_RULES.md](BUSINESS_RULES.md) for workflow invariants and [SECURITY.md](SECURITY.md) for access-control requirements.
+
+## Local backend setup
+
+Use Python 3.13 (the verified local version) and a virtual environment. From `Backend/core`, run `python -m pip install -r requirements.txt`. The local PostgreSQL server must match the database configuration in `core/settings.py`. Django's test runner needs a local database role with permission to create a disposable test database.
+
+Supply `FRONTEND_URL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL` through the local environment or an untracked `Backend/core/.env`. For hiring notifications, run a Redis server at the configured broker address and a Celery worker. The `celery[redis]` package extra installs the compatible Python Redis client. For local single-process development, start the worker from `Backend/core` with `python -m celery -A core worker --pool=solo`.
+
+On an existing database with the contract migration applied, run `python manage.py audit_marketplace` before applying migration 0005. The command streams a single SELECT and prints record IDs and findings. Review any nonpositive durations before migrating because PostgreSQL validates existing rows when adding the check. Apply pending migrations with `python manage.py migrate` and run the backend suite with `python manage.py test`. Marketplace admin pages allow inspection. The API services own lifecycle changes.

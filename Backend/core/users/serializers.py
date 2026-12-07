@@ -105,6 +105,12 @@ class SkillSerializer(serializers.ModelSerializer):
 
 
 # --- Freelancer Profile ---
+def validate_unique_ids(items):
+    if len({item.pk for item in items}) != len(items):
+        raise serializers.ValidationError("Each ID may appear only once.")
+    return items
+
+
 class FreelancerProfileSerializer(serializers.ModelSerializer):
     photo = SafePhotoField(required=False)
     skills = SkillSerializer(many=True, read_only=True)
@@ -124,6 +130,9 @@ class FreelancerProfileSerializer(serializers.ModelSerializer):
         source="categories"
     )
 
+    validate_category_ids = staticmethod(validate_unique_ids)
+    validate_skill_ids = staticmethod(validate_unique_ids)
+
     class Meta:
         model = FreelancerProfile
         fields = [
@@ -142,6 +151,9 @@ class FreelancerProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ["avg_rating", "total_reviews"]
 
     def validate(self, data):
+        if "categories" not in data and "skills" not in data:
+            return data
+
         # Retrieve categories and skills from input (or fallback to instance)
         categories = data.get("categories")
         if categories is None and self.instance:
@@ -168,6 +180,9 @@ class FreelancerProfileSerializer(serializers.ModelSerializer):
                     "skill_ids": f"Skill '{skill.name}' does not belong to any of your selected categories."
                 })
             skills_by_category.setdefault(skill.category.id, []).append(skill)
+
+        if category_ids_set - skills_by_category.keys():
+            raise serializers.ValidationError({"skill_ids": "Choose at least one skill in each selected category."})
 
         # 3. Limit Check: Max 5 skills per chosen category
         for cat_id, skills_in_cat in skills_by_category.items():

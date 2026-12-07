@@ -6,7 +6,7 @@ These are intended invariants for future changes, not claims that all legacy cod
 
 - `CustomUser` has a UUID primary key, unique email login and role `CLIENT` or `FREELANCER`; registration creates the corresponding one-to-one profile. Preserve current profile-creation signals.
 - `SkillCategory` owns skills; profiles and jobs select categories/skills. `FreelancerSkill` is unique per freelancer/skill pair. The legacy `jobs.Category` remains; current taxonomy uses `users.SkillCategory`. Do not create a competing taxonomy or delete legacy tables without a planned migration.
-- Jobs require 1–2 categories and 0–5 skills per category; general categories with no skills are valid. Completed freelancer profiles are intended to have 1–3 categories with 1–5 skills each. Current backend validation does not fully enforce the minimum per category. Keep partial drafts and photo-only saves valid.
+- Jobs require 1–2 categories and 0–5 skills per category; general categories with no skills are valid. Completed freelancer profiles require 1–3 categories with 1–5 skills each. A taxonomy update validates the submitted IDs together with the existing categories or skills omitted from the request. Clearing both collections returns the profile to an incomplete draft. Keep partial drafts and photo-only saves valid.
 - Validate category/skill membership, duplicates, positive delivery duration, budget ordering and numeric bounds server-side. Validate PATCH using combined stored and submitted state; explicitly check `None` for numeric limits.
 
 ## Jobs, bids and contracts
