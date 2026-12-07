@@ -3,12 +3,13 @@ import {
   Routes,
   Route,
   Navigate,
-  Link,
-  Outlet,
 } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AppShell from "./components/AppShell";
+import Brand from "./components/Brand";
+import AuthContent from "./components/AuthContent";
+import ThemeSelector from "./components/ThemeSelector";
 
 // Page Imports
 import LandingPage from "./pages/LandingPage";
@@ -34,11 +35,14 @@ function App() {
           <Route path="/" element={<LandingPage />} />
           <Route
             element={
-              <div className="legacy-page">
-                <Link className="auth-home" to="/">
-                  Dealancer
-                </Link>
-                <Outlet />
+              <div className="auth-layout">
+                <header className="auth-header">
+                  <Brand />
+                  <ThemeSelector />
+                </header>
+                <div className="auth-frame">
+                  <AuthContent />
+                </div>
               </div>
             }
           >

@@ -1,6 +1,52 @@
 import { test, expect } from "@playwright/test";
 import { Buffer } from "node:buffer";
 
+test("recovery and verification use the shared auth layout and API contracts", async ({ page }) => {
+  const email = "reset-fixture@example.invalid";
+  const password = "Synthetic-reset-password-123!";
+  let verifyRequests = 0;
+  await page.route("**/api/auth/password-reset/", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ email });
+    await route.fulfill({ json: { detail: "If the address exists, a reset link has been sent." } });
+  });
+  await page.route("**/api/auth/password-reset/confirm/", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      uid: "fixture-uid",
+      token: "fixture-token",
+      new_password: password,
+      confirm_password: password,
+    });
+    await route.fulfill({ json: { detail: "Password reset successfully." } });
+  });
+  await page.route("**/api/auth/verify-email/fixture-uid/fixture-token/", async (route) => {
+    verifyRequests += 1;
+    await route.fulfill({ json: { message: "Your email has been verified." } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/reset-password");
+  await page.getByRole("link", { name: "Request a New Link" }).click();
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.getByLabel("Email Address").fill(email);
+  await page.getByRole("button", { name: "Send Reset Link" }).click();
+  await expect(page.getByRole("status")).toContainText("If the address exists");
+
+  await page.goto("/reset-password?uid=fixture-uid&token=fixture-token");
+  const passwordField = page.getByLabel("New Password", { exact: true });
+  await passwordField.fill(password);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Show new password" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(passwordField).toHaveAttribute("type", "text");
+  await page.getByLabel("Confirm New Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Reset Password" }).click();
+  await expect(page.getByRole("status")).toContainText("Password reset successfully");
+
+  await page.goto("/verify-email/fixture-uid/fixture-token");
+  await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(verifyRequests).toBe(1);
+});
+
 const pixel =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF9sAAAAASUVORK5CYII=";
 const user = {

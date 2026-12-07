@@ -126,7 +126,8 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader
-        eyebrow={client ? "Client overview" : "Freelancer overview"}
+        className="dashboard-heading"
+        eyebrow={client ? "Client workspace" : "Freelancer workspace"}
         title={`Welcome back${user?.first_name ? `, ${user.first_name}` : ""}.`}
         description={
           client
@@ -143,7 +144,7 @@ export default function Dashboard() {
         </Link>
       </PageHeader>
       {loading ? (
-        <LoadingState />
+        <LoadingState cards />
       ) : error ? (
         <Alert>{error}</Alert>
       ) : (
@@ -161,8 +162,8 @@ export default function Dashboard() {
             ))}
           </div>
           <div className="overview-grid">
-            <section>
-              <h2 className="section-heading">Your workspace</h2>
+            <section className="dashboard-list">
+              <h2 className="section-heading">Projects & proposals</h2>
               <Tabs
                 value={tab}
                 onChange={setTab}
@@ -179,86 +180,88 @@ export default function Dashboard() {
                   },
                 ]}
               />
-              {rows.length === 0 ? (
-                <EmptyState
-                  title={
-                    tab === "contracts"
-                      ? "No contracts yet"
-                      : client
-                        ? "Your first project starts here"
-                        : "No proposals yet"
-                  }
-                  description={
-                    tab === "contracts"
-                      ? "An accepted proposal becomes a contract and appears here."
-                      : client
-                        ? "Post a clear brief to start receiving proposals."
-                        : "Find an opportunity that matches your expertise."
-                  }
-                >
-                  <Link
-                    className="button button-secondary"
-                    to={client ? "/client/jobs/new" : "/jobs"}
+              <div className="tab-content" key={tab}>
+                {rows.length === 0 ? (
+                  <EmptyState
+                    title={
+                      tab === "contracts"
+                        ? "No contracts yet"
+                        : client
+                          ? "Your first project starts here"
+                          : "No proposals yet"
+                    }
+                    description={
+                      tab === "contracts"
+                        ? "An accepted proposal becomes a contract and appears here."
+                        : client
+                          ? "Post a clear brief to start receiving proposals."
+                          : "Find an opportunity that matches your expertise."
+                    }
                   >
-                    {client ? "Post a job" : "Explore opportunities"}
-                  </Link>
-                </EmptyState>
-              ) : (
-                rows.map((item) =>
-                  tab === "contracts" ? (
-                    <button
-                      type="button"
-                      key={item.id}
-                      className="surface work-row w-full text-left"
-                      onClick={() => {
-                        setContract(item);
-                        setAction("");
-                        setActionError("");
-                      }}
-                    >
-                      <div>
-                        <h3>{item.job_title}</h3>
-                        <div className="row-meta">
-                          <span>{client ? item.freelancer : item.client}</span>
-                          <span>{money(item.amount)}</span>
-                        </div>
-                      </div>
-                      <div className="row-end">
-                        <StatusBadge status={item.status} />
-                        <ArrowUpRight size={17} />
-                      </div>
-                    </button>
-                  ) : (
                     <Link
-                      className="surface work-row"
-                      to={`/jobs/${client ? item.id : item.job}`}
-                      key={item.id}
+                      className="button button-secondary"
+                      to={client ? "/client/jobs/new" : "/jobs"}
                     >
-                      <div>
-                        <h3>{client ? item.title : item.job_title}</h3>
-                        <div className="row-meta">
-                          <span>
-                            {client
-                              ? `${money(item.budget_min)} - ${money(item.budget_max)}`
-                              : money(item.proposed_amount)}
-                          </span>
-                          <span>
-                            {client
-                              ? `${item.bid_count ?? data.bids.filter((bid) => bid.job === item.id).length} proposals`
-                              : `${item.estimated_days} days`}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="row-end">
-                        <StatusBadge status={item.status} />
-                        <ArrowUpRight size={17} />
-                      </div>
+                      {client ? "Post a job" : "Explore opportunities"}
                     </Link>
-                  ),
-                )
-              )}
+                  </EmptyState>
+                ) : (
+                  rows.map((item) =>
+                    tab === "contracts" ? (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className="surface work-row w-full text-left"
+                        onClick={() => {
+                          setContract(item);
+                          setAction("");
+                          setActionError("");
+                        }}
+                      >
+                        <div>
+                          <h3>{item.job_title}</h3>
+                          <div className="row-meta">
+                            <span>{client ? item.freelancer : item.client}</span>
+                            <span>{money(item.amount)}</span>
+                          </div>
+                        </div>
+                        <div className="row-end">
+                          <StatusBadge status={item.status} />
+                          <ArrowUpRight size={17} />
+                        </div>
+                      </button>
+                    ) : (
+                      <Link
+                        className="surface work-row"
+                        to={`/jobs/${client ? item.id : item.job}`}
+                        key={item.id}
+                      >
+                        <div>
+                          <h3>{client ? item.title : item.job_title}</h3>
+                          <div className="row-meta">
+                            <span>
+                              {client
+                                ? `${money(item.budget_min)} - ${money(item.budget_max)}`
+                                : money(item.proposed_amount)}
+                            </span>
+                            <span>
+                              {client
+                                ? `${item.bid_count ?? data.bids.filter((bid) => bid.job === item.id).length} proposals`
+                                : `${item.estimated_days} days`}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="row-end">
+                          <StatusBadge status={item.status} />
+                          <ArrowUpRight size={17} />
+                        </div>
+                      </Link>
+                    ),
+                  )
+                )}
+              </div>
             </section>
-            <aside className="activity-panel">
+            <aside className="surface activity-panel">
               <h3>Contract snapshot</h3>
               <div className="row-meta">
                 <span>Completed</span>
@@ -281,23 +284,19 @@ export default function Dashboard() {
                 />
               </div>
               <p>Active contract value</p>
-              <p
-                className="budget"
-                style={{ color: "var(--ink)", fontSize: 25, marginBottom: 28 }}
-              >
+              <p className="budget contract-value">
                 {money(
                   active.reduce((sum, item) => sum + Number(item.amount), 0),
                 )}
               </p>
-              <h3>Keep your profile current.</h3>
+              <h3>Profile</h3>
               <p>
                 {client
                   ? "A complete company profile helps freelancers understand who they will work with."
                   : "Your skills and portfolio help clients understand what you bring to a project."}
               </p>
               <Link
-                className="button button-secondary"
-                style={{ marginTop: 18 }}
+                className="button button-secondary profile-action"
                 to="/profile"
               >
                 View profile

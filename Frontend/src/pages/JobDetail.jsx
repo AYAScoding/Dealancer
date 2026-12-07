@@ -126,8 +126,7 @@ export default function JobDetail() {
   return (
     <>
       <Link
-        className="button button-ghost"
-        style={{ marginBottom: 22, paddingLeft: 0 }}
+        className="button button-ghost project-back"
         to={client ? "/client/dashboard" : "/jobs"}
       >
         <ArrowLeft size={16} />
@@ -165,7 +164,7 @@ export default function JobDetail() {
             )}
           </Card>
           {owner && (
-            <section style={{ marginTop: 30 }}>
+            <section className="project-proposals">
               <h2 className="section-heading">
                 Proposals <span className="muted">{job.bids?.length || 0}</span>
               </h2>
@@ -245,7 +244,7 @@ export default function JobDetail() {
             </Button>
           )}
           {owner && job.status === "IN_PROGRESS" && (
-            <Link className="button button-primary" to="/client/dashboard">
+            <Link className="button button-primary" to="/client/dashboard?tab=contracts">
               Go to contracts
               <ArrowUpRight size={16} />
             </Link>

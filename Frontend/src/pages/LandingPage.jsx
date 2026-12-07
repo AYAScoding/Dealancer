@@ -1,41 +1,38 @@
+import { motion, useReducedMotion } from "motion/react";
 import { useContext, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowUpRight,
   Code2,
-  PenTool,
+  Cloud,
+  BrainCircuit,
+  ShieldCheck,
   Search,
   BarChart3,
   PencilRuler,
 } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
+import Brand from "../components/Brand";
+import ThemeSelector from "../components/ThemeSelector";
 
 const disciplines = [
-  {
-    icon: Code2,
-    title: "Development",
-    description: "Websites, applications, and the systems behind them.",
-  },
-  {
-    icon: PencilRuler,
-    title: "Design & creative",
-    description: "Distinct identities and thoughtful digital experiences.",
-  },
-  {
-    icon: PenTool,
-    title: "Writing & content",
-    description: "The right words to bring a good idea into focus.",
-  },
-  {
-    icon: BarChart3,
-    title: "Business & marketing",
-    description: "Fresh thinking to help your next project grow.",
-  },
+  { icon: Code2, title: "Web Development", description: "Sites, apps & APIs", art: "web" },
+  { icon: BarChart3, title: "Data", description: "Analytics & pipelines", art: "data" },
+  { icon: Cloud, title: "Cloud", description: "Infrastructure & deployment", art: "cloud" },
+  { icon: PencilRuler, title: "UI/UX", description: "Interfaces & design systems", art: "design" },
+  { icon: BrainCircuit, title: "AI", description: "Models & evaluation", art: "ai" },
+];
+const steps = [
+  ["Post or find a job", "Publish a brief or discover a project that fits your skills."],
+  ["Review proposals", "Compare approaches, budgets, and delivery timelines."],
+  ["Start a contract", "Accept a proposal to turn the agreed terms into a contract."],
+  ["Complete the work", "Track your active contracts and mark finished projects complete."],
 ];
 
 export default function LandingPage() {
   const { user } = useContext(AuthContext);
   const [query, setQuery] = useState("");
+  const reduced = useReducedMotion();
   const navigate = useNavigate();
   const home =
     user?.role === "CLIENT" ? "/client/dashboard" : "/freelancer/dashboard";
@@ -43,58 +40,110 @@ export default function LandingPage() {
     event.preventDefault();
     navigate(
       user
-        ? user.role === "CLIENT"
-          ? "/client/jobs/new"
-          : `/jobs?q=${encodeURIComponent(query)}`
+        ? `/jobs?q=${encodeURIComponent(query)}`
         : `/login?next=${encodeURIComponent(`/jobs?q=${encodeURIComponent(query)}`)}`,
     );
   }
   return (
-    <div className="public-page">
+    <div className="public-page marketplace-story">
       <header className="public-nav">
-        <Link to="/" className="wordmark">
-          <span className="brand-symbol" />
-          Dealancer
-        </Link>
+        <Brand />
         <nav aria-label="Public navigation">
-          <a className="nav-extra" href="#expertise">
-            Explore expertise
-          </a>
-          <Link className={user ? "nav-extra" : ""} to={user ? home : "/login"}>
-            {user ? "My workspace" : "Log in"}
-          </Link>
+          <Link className="nav-extra" to={user ? home : "/register?role=CLIENT"}>Hire talent</Link>
+          <Link className="nav-extra" to={user ? home : "/register?role=FREELANCER"}>Find work</Link>
+          <a className="nav-extra" href="#expertise">Explore expertise</a>
+          <a className="nav-extra" href="#how">How it works</a>
+          {!user && <Link to="/login">Log in</Link>}
           <Link
-            className="button button-primary"
+            className={`button button-primary ${user ? "" : "nav-register"}`}
             to={user ? home : "/register"}
           >
             {user ? "Open workspace" : "Get started"}
             <ArrowUpRight size={16} />
           </Link>
+          <ThemeSelector />
+          <details className="mobile-public-menu"><summary aria-label="Marketplace navigation">Menu</summary>
+            <div><Link to={user ? home : "/register?role=CLIENT"}>Hire talent</Link>
+            <Link to={user ? home : "/register?role=FREELANCER"}>Find work</Link>
+            <Link to={user ? home : "/register"}>{user ? "My workspace" : "Create account"}</Link></div>
+          </details>
         </nav>
       </header>
       <main>
         <section className="hero">
-          <img
-            src="/workspace.jpg"
-            alt="A bright shared workspace with glass-walled meeting rooms"
-            fetchPriority="high"
-          />
           <div className="hero-content">
-            <div className="hero-label">
-              <span className="status-dot" />
-              Independent talent. Shared ambition.
-            </div>
-            <h1>Dealancer</h1>
-            <h2>
-              Good work starts
-              <br />
-              with the right connection.
-            </h2>
+            <p className="eyebrow">Freelance marketplace</p>
+            <h1>{["Independent talent.", "Extraordinary work."].map((line, i) => <span className="headline-mask" key={line}><motion.span initial={reduced ? false : { y: "100%" }} animate={{ y: 0 }} transition={{ duration: .55, delay: i * .09 }}>{i ? <em>{line}</em> : line} </motion.span></span>)}</h1>
             <p>
-              A place for people with ideas and people with the skills to bring
-              them to life.
+              Find a project worth your skills, or bring in independent talent to
+              build what’s next.
             </p>
-            <form className="hero-search" onSubmit={search}>
+            <div className="hero-links">
+              <Link
+                className="button button-primary"
+                to={user?.role === "CLIENT" ? "/client/jobs/new" : "/register?role=CLIENT"}
+              >
+                {user?.role === "CLIENT" ? "Post a job" : "Hire talent"} <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+              <Link className="button button-secondary" to={user?.role === "FREELANCER" ? "/jobs" : "/register?role=FREELANCER"}>
+                Find work <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+          <div className="portrait-deck hero-art">
+            {disciplines.slice(0, 3).map(({title, art, description, icon: Icon}, i) => (
+              <figure className="portrait" key={art}>
+                <motion.img src={`/studio-${art}.webp`} alt={`${title} professional at work`}
+                  initial={reduced ? false : {scale:1.07}} animate={{scale:1}} transition={{duration:.65, delay:i*.07}} />
+                <figcaption><Icon size={20}/><span><strong>{title}</strong><small>{description}</small></span></figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+        <section className="public-section" id="expertise">
+          <h2>Explore expertise</h2>
+          <div className="discipline-grid">
+            {disciplines.map(({ icon: Icon, title, description, art }) => (
+              <div className="discipline" key={title}>
+                <Icon size={25} />
+                <h3>{title}</h3>
+                <p>{description}</p><img className="service-photo" src={art === "ai" ? "/neural-network.svg" : `/expertise-${art}.webp`} alt="" loading="lazy" />
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="work-gallery public-section">
+          <div><p className="eyebrow">Project examples</p><h2>What could you build?</h2><p>Explore the kinds of digital work you can commission.</p></div>
+          {["Responsive storefront", "Analytics dashboard", "Cloud deployment"].map((title,i) => <article key={title}>
+            <div className={`work-sample sample-${i}`} aria-hidden="true">
+              {i===0 ? <><small>FORM / OBJECT</small><img src="/print-studio.webp" alt="" /></> : i===1 ? <><small>Revenue by month</small><div className="sample-bars">{[31,46,38,64,58,77,93].map(v=><i key={v} style={{height:v+"%"}} />)}</div></> : <><Cloud/><span>Gateway</span><span>Application cluster</span><span>Database</span></>}
+            </div><h3>{title}</h3></article>)}
+        </section>
+        <section className="process public-section" id="how">
+          <div><p className="eyebrow">How it works</p><h2>From idea to completed work.</h2></div>
+          <ol>{steps.map(([title,desc],i)=><li key={title}><b>{i+1}</b><div><h3>{title}</h3><p>{desc}</p></div></li>)}</ol>
+          <img src="/workspace.jpg" alt="Sunlit shared workspace" loading="lazy"/>
+        </section>
+        <section className="audiences public-section"><h2>Built for clients and freelancers.</h2><div>
+          <article><h3>Hire the right specialist.</h3><p>Post a brief, compare proposals and choose your collaborator.</p><Link to={user ? home : "/register?role=CLIENT"}>Hire talent ↗</Link></article>
+          <article><h3>Find work that fits you.</h3><p>Explore open briefs, propose your terms and manage contracts.</p><Link to={user ? home : "/register?role=FREELANCER"}>Find work ↗</Link></article></div>
+        </section>
+        <section className="security-story public-section"><div><p className="eyebrow">Account protection</p><h2>A marketplace you can count on.</h2>
+          <p><ShieldCheck/>Email verification</p><p><ShieldCheck/>Optional authenticator codes</p><p><ShieldCheck/>Agreed project terms recorded in contracts</p></div>
+          <img src="/studio-cloud.webp" alt="Engineer using a laptop beside server racks" loading="lazy"/></section>
+        <section className="public-cta">
+          <div>
+            <h2>Ready to create extraordinary work?</h2>
+            <p>Post a job, review proposals, and manage the contract in your workspace.</p>
+          </div>
+          <Link
+            className="button button-primary"
+            to={user ? home : "/register"}
+          >
+            {user ? "Go to workspace" : "Join Dealancer"}
+            <ArrowUpRight size={17} />
+          </Link>
+            {user?.role !== "CLIENT" && <form className="hero-search" onSubmit={search}>
               <Search size={20} aria-hidden="true" />
               <input
                 aria-label="Search opportunities"
@@ -106,63 +155,11 @@ export default function LandingPage() {
                 Explore
                 <ArrowUpRight size={16} />
               </button>
-            </form>
-            <div className="hero-links">
-              <Link
-                to={user?.role === "CLIENT" ? "/client/jobs/new" : "/register"}
-              >
-                I'm hiring talent <span aria-hidden="true">&#8599;</span>
-              </Link>
-              <Link to={user?.role === "FREELANCER" ? "/jobs" : "/register"}>
-                I'm looking for work <span aria-hidden="true">&#8599;</span>
-              </Link>
-            </div>
-          </div>
-        </section>
-        <div className="expertise-band">
-          <span>Make room for your next idea.</span>
-          <strong>Development</strong>
-          <strong>Design</strong>
-          <strong>Content</strong>
-          <strong>Marketing</strong>
-          <strong>Business</strong>
-        </div>
-        <section className="public-section" id="expertise">
-          <p className="eyebrow">A world of expertise</p>
-          <h2>The skills your next chapter needs.</h2>
-          <p>
-            Start with a clear brief. Find a shared direction. Build something
-            worthwhile.
-          </p>
-          <div className="discipline-grid">
-            {disciplines.map(({ icon: Icon, title, description }) => (
-              <div className="discipline" key={title}>
-                <Icon size={25} />
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="public-cta">
-          <div>
-            <h2>Your next project starts here.</h2>
-            <p>Connect through a brief, a proposal, and a shared plan.</p>
-          </div>
-          <Link
-            className="button button-primary"
-            to={user ? home : "/register"}
-          >
-            {user ? "Go to workspace" : "Join Dealancer"}
-            <ArrowUpRight size={17} />
-          </Link>
+            </form>}
         </section>
       </main>
       <footer className="public-footer">
-        <Link className="wordmark" to="/">
-          Dealancer
-        </Link>
-        <span>Independent work. Meaningful connections.</span>
+        <Brand />
         <span>&copy; {new Date().getFullYear()} Dealancer</span>
       </footer>
     </div>

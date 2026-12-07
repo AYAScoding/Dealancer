@@ -44,8 +44,8 @@ test("registration semantics, keyboard selection, validation and API payload", a
 
 test('registration fits desktop and mobile in both themes', async ({ page }) => {
   await page.goto('/register');
-  for (const theme of ['light','dark']) {
-    await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  for (const theme of ['dark','light']) {
+    await page.getByRole("button", { name: `Switch to ${theme} theme` }).click();
     await expect.poll(() => page.locator('.registration-role input:checked + span').evaluate(element => {
       const style = getComputedStyle(element);
       const luminance = color => {

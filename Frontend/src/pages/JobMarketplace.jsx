@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, CalendarDays, Search, SlidersHorizontal } from "lucide-react";
 import {
   Alert,
   Badge,
   Button,
+  Disclosure,
   EmptyState,
   LoadingState,
   PageHeader,
@@ -21,6 +22,7 @@ export default function JobMarketplace() {
   const category = params.get("category") || "";
   const type = params.get("type") || "";
   const sort = params.get("sort") || "newest";
+  const activeFilters = Number(Boolean(category)) + Number(Boolean(type));
   function update(key, value) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -70,13 +72,13 @@ export default function JobMarketplace() {
   return (
     <>
       <PageHeader
-        eyebrow="The marketplace"
+        eyebrow="Marketplace"
         title="Find your next opportunity."
-        description="Discover projects that need your perspective and expertise."
+        description="Browse open projects and send a proposal when the work fits your skills."
       />
       <div className="filter-bar">
         <div className="search-field">
-          <Search size={19} />
+          <Search size={19} aria-hidden="true" />
           <input
             aria-label="Search jobs by title or category"
             placeholder="Search jobs or expertise"
@@ -91,11 +93,11 @@ export default function JobMarketplace() {
           aria-controls="job-filters"
           onClick={() => setFilters(!filters)}
         >
-          Filters{(category || type) && " (active)"}
+          Filters{activeFilters > 0 && <span className="filter-count">{activeFilters}</span>}
         </Button>
       </div>
-      {filters && (
-        <div id="job-filters" className="filter-panel">
+      <Disclosure id="job-filters" open={filters}>
+        <div className="filter-panel">
           <label className="field">
             Category
             <select
@@ -132,9 +134,9 @@ export default function JobMarketplace() {
             </select>
           </label>
         </div>
-      )}
+      </Disclosure>
       {loading ? (
-        <LoadingState label="Finding opportunities" />
+        <LoadingState label="Finding opportunities" cards />
       ) : error ? (
         <Alert>{error}</Alert>
       ) : (
@@ -190,16 +192,16 @@ export default function JobMarketplace() {
                         {job.budget_type === "HOURLY"
                           ? "Per hour"
                           : "Fixed budget"}{" "}
-                        &middot; {job.bid_count ?? 0} proposals
+                        &middot; {job.bid_count ?? 0} {job.bid_count === 1 ? "proposal" : "proposals"}
                       </small>
                     </div>
-                    <ArrowUpRight size={21} />
+                    <span className="job-card-arrow" aria-hidden="true">
+                      <ArrowUpRight size={19} />
+                    </span>
                   </div>
                   {job.deadline && (
-                    <p
-                      className="muted"
-                      style={{ fontSize: 11, marginTop: 15 }}
-                    >
+                    <p className="job-deadline">
+                      <CalendarDays size={15} aria-hidden="true" />
                       Deadline {new Date(job.deadline).toLocaleDateString()}
                     </p>
                   )}

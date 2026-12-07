@@ -1,8 +1,8 @@
 import { useState, useContext } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
-import { UserPlus, Eye, EyeOff } from "lucide-react";
-import { Alert } from "../components/ui";
+import { Eye, EyeOff, BriefcaseBusiness, UserRound } from "lucide-react";
+import { Alert, Button } from "../components/ui";
 
 // Reusable password input with visibility toggle
 function PasswordInput({
@@ -104,13 +104,10 @@ export default function Register() {
 
   return (
     <main className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Decorative background blobs */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/10 blur-[120px] rounded-full pointer-events-none -z-10" />
-      <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-secondary/10 blur-[100px] rounded-full pointer-events-none -z-10" />
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <h1 className="mt-6 text-center text-3xl font-extrabold text-slate-900 flex justify-center items-center gap-2">
-          <UserPlus className="text-primary" /> Create an Account
+          Create an account
         </h1>
         <p className="mt-2 text-center text-sm text-slate-600">
           Already have an account?{" "}
@@ -121,7 +118,7 @@ export default function Register() {
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="glass py-8 px-4 sm:rounded-2xl sm:px-10">
+        <div className="auth-fields">
           <form className="space-y-5" onSubmit={handleSubmit}>
             {/* Error banner */}
             {error && (
@@ -196,6 +193,7 @@ export default function Register() {
               </div>
             </div>
 
+            <p className="password-guide">Use at least 8 characters. Avoid common passwords, personal details, and numbers alone.</p>
             {/* Confirm Password with toggle */}
             <div>
               <label htmlFor="confirm_password" className="block text-sm font-medium text-slate-700">
@@ -223,7 +221,10 @@ export default function Register() {
             <fieldset disabled={isLoading}>
               <legend className="block text-sm font-medium text-slate-700 mb-2">I want to:</legend>
               <div className="registration-role-options">
-                {[["FREELANCER", "Work (Freelancer)"], ["CLIENT", "Hire (Client)"]].map(([value, label]) => (
+                {[
+                  ["FREELANCER", "Work (Freelancer)", UserRound],
+                  ["CLIENT", "Hire (Client)", BriefcaseBusiness],
+                ].map(([value, label, Icon]) => (
                   <label key={value} className="registration-role">
                     <input
                       type="radio"
@@ -232,7 +233,7 @@ export default function Register() {
                       checked={role === value}
                       onChange={() => setRoleChoice({ query: requestedRole, value })}
                     />
-                    <span>{label}</span>
+                    <span><Icon size={16} aria-hidden="true" />{label}</span>
                   </label>
                 ))}
               </div>
@@ -240,13 +241,9 @@ export default function Register() {
 
             {/* Submit */}
             <div className="pt-2">
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-md text-sm font-medium text-white bg-primary hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 transition-colors"
-              >
+              <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? "Creating account..." : "Create Account"}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

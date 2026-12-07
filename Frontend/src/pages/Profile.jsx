@@ -4,6 +4,7 @@ import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
 import ProfilePhoto from "../components/ProfilePhoto";
 import TwoFactorSecurity from "../components/TwoFactorSecurity";
+import { Alert, LoadingState, PageHeader } from "../components/ui";
 import {
   Plus,
   AlertCircle,
@@ -248,11 +249,7 @@ export default function Profile() {
   );
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-      </div>
-    );
+    return <LoadingState label="Loading your profile" />;
   }
 
   return (
@@ -278,37 +275,17 @@ export default function Profile() {
           </div>
         )}
 
-        <header className="mb-8">
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-            Edit Profile
-          </h1>
-          <p className="text-slate-500 mt-1">
-            Manage your public credentials and professional information.
-          </p>
-        </header>
+        <PageHeader
+          title="Edit Profile"
+          description="Manage your professional information and account security."
+        />
 
         {/* Form elements */}
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8 space-y-8">
             {/* Success & Error alerts */}
-            {successMsg && (
-              <div
-                role="status"
-                className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 p-4 rounded-xl flex items-center gap-2"
-              >
-                <Check className="text-emerald-500 shrink-0" size={20} />
-                <span className="font-medium text-sm">{successMsg}</span>
-              </div>
-            )}
-            {errorMsg && (
-              <div
-                role="alert"
-                className="bg-red-500/10 border border-red-500/20 text-red-800 p-4 rounded-xl flex items-center gap-2"
-              >
-                <AlertCircle className="text-red-500 shrink-0" size={20} />
-                <span className="font-medium text-sm">{errorMsg}</span>
-              </div>
-            )}
+            {successMsg && <Alert variant="success">{successMsg}</Alert>}
+            {errorMsg && <Alert>{errorMsg}</Alert>}
 
             {/* Profile Avatar Upload block */}
             <ProfilePhoto photo={photoPreview} onSaved={setPhotoPreview} disabled={saving} onBusyChange={setPhotoSaving} />

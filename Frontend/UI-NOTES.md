@@ -3,10 +3,11 @@
 ## Design foundation
 
 - Aim for a professional, intuitive and consistent experience across client and freelancer journeys. Prioritize visual hierarchy, typography, spacing, accessibility and clear interaction feedback; reuse the shared system and avoid unnecessary redesign or decorative complexity.
-- Shared workspace navigation for clients and freelancers lives in `src/components/AppShell.jsx`.
-- Theme tokens, responsive layout rules, and reduced-motion support live in `src/index.css`.
+- `src/components/Brand.jsx` uses the supplied full wordmark, with the standalone symbol for narrow public navigation, collapsed sidebars and the favicon. The landing uses locally optimized editorial photographs and service still lifes. Project examples illustrate the services offered. The shared auth layout uses the original emerald satin backdrop.
+- Shared workspace navigation for clients and freelancers lives in `src/components/AppShell.jsx`. `src/components/RouteContent.jsx` applies a short Motion entrance on pathname changes and honors reduced motion.
+- Theme tokens, responsive layout rules, and reduced-motion support live in `src/index.css`. The light palette uses warm cream and emerald, and the dark palette uses charcoal-green surfaces and mint accents.
 - Reusable buttons, surfaces, badges, feedback states, tabs, and accessible native-dialog drawers live in `src/components/ui.jsx`.
-- The light/dark preference is stored separately from authentication as `dealancer-theme`.
+- `src/components/ThemeSelector.jsx` toggles between Light and Dark. Light is the default, including for previously automatic preferences. The icon shows the next theme. `index.html` applies the stored preference before React mounts.
 - Existing authentication, profile, and job-post forms retain their backend contracts. The `.legacy-page` adapter brings these forms into the new theme without replacing their validation logic.
 - The unused Vite starter stylesheet was removed. Profile navigation is now owned by the shared shell.
 
@@ -34,7 +35,7 @@ The browser suite uses Microsoft Edge and port 5174. It can start Vite itself or
 
 Run a separate manual check against Django with real client and freelancer accounts before release. Browser fixtures validate frontend workflows, not backend authorization, email delivery, payment processing, or database consistency.
 
-Existing lint findings remain in untouched authentication files (unused imports, context fast-refresh organization, and synchronous state updates inside effects). Dependency audit findings also require a separate upgrade review; no forced dependency upgrades were applied.
+The frontend build and lint passed after the redesign. The fixture suite covers both local-time theme boundaries and the recovery and verification screens.
 
 ## Profile photos and two-factor authentication
 
@@ -50,7 +51,7 @@ There are no recovery codes in this implementation; users must retain access to 
 
 ## Asset source
 
-`public/workspace.jpg` is a locally served workspace photograph from Unsplash:
+`public/project-connection.svg` is original artwork for Dealancer. The workflow section uses `public/workspace.jpg` and is sourced from Unsplash:
 https://images.unsplash.com/photo-1497366754035-f200968a6e72
 
 ## Follow-up priorities
@@ -59,3 +60,5 @@ https://images.unsplash.com/photo-1497366754035-f200968a6e72
 2. Resolve the remaining authentication lint and dependency-audit findings.
 3. Add server-paginated dashboard summaries as the dataset grows.
 4. Build messaging, reviews, and payments only when their backend workflows are ready; avoid presenting static placeholders as working features.
+
+Hero photography under the [Pexels License](https://www.pexels.com/license/): [web development by cottonbro studio](https://www.pexels.com/photo/6804595/), [data analysis by Nataliya Vaitkevich](https://www.pexels.com/photo/7173026/), and [server engineering by Christina Morillo](https://www.pexels.com/photo/1181354/). The AI category uses an original feedforward neural-network illustration.

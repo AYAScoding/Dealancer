@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
-import { ArrowLeft, Save, Briefcase, DollarSign, Clock } from "lucide-react";
+import { ArrowLeft, Save, DollarSign, Clock } from "lucide-react";
+import { Alert, LoadingState, PageHeader } from "../components/ui";
 
 export default function JobForm() {
   const navigate = useNavigate();
@@ -152,11 +153,7 @@ export default function JobForm() {
   };
 
   if (fetchingData) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-      </div>
-    );
+    return <LoadingState label="Loading job categories" />;
   }
 
   return (
@@ -169,30 +166,14 @@ export default function JobForm() {
           <ArrowLeft className="w-5 h-5" /> Back to Dashboard
         </button>
 
-        <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="px-8 py-8 border-b border-slate-100 bg-slate-50/50">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center text-primary">
-                <Briefcase className="w-6 h-6" />
-              </div>
-              <h1 className="text-3xl font-bold text-slate-900">
-                Post a New Job
-              </h1>
-            </div>
-            <p className="text-slate-500 text-sm">
-              A clear brief is the start of a great collaboration.
-            </p>
-          </div>
+        <PageHeader
+          title="Post a New Job"
+          description="Describe the work, choose a budget, and list the skills you need."
+        />
 
+        <div className="surface">
           <form onSubmit={handleSubmit} className="px-8 py-8 space-y-8">
-            {error && (
-              <div
-                role="alert"
-                className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm"
-              >
-                {error}
-              </div>
-            )}
+            {error && <Alert>{error}</Alert>}
 
             {/* Title & Category */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

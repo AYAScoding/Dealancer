@@ -166,11 +166,11 @@ test("marketplace columns respond to content width without overflow", async ({pa
 test("landing and login work at desktop and mobile sizes", async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Dealancer", exact: true }),
+    page.getByRole("heading", { name: "Independent talent. Extraordinary work." }),
   ).toBeVisible();
   expect(
     await page
-      .locator(".hero > img")
+      .locator(".hero-art img").first()
       .evaluate((img) => img.complete && img.naturalWidth > 0),
   ).toBe(true);
   await page.screenshot({
@@ -270,7 +270,7 @@ test("mobile navigation, dark theme, profile, and job form", async ({
   await page.goto("/client/dashboard");
   await expect(page.getByRole("heading", { name: job.title })).toBeVisible();
   await noOverflow(page);
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.screenshot({
     path: "test-results/dashboard-mobile-dark.png",
@@ -304,7 +304,7 @@ test("small mobile and tablet layouts respect reduced motion", async ({
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Dealancer", exact: true }),
+      page.getByRole("heading", { name: "Independent talent. Extraordinary work." }),
     ).toBeVisible();
     await noOverflow(page);
   }
@@ -339,6 +339,17 @@ test("API failures show an error rather than an empty marketplace", async ({
     "Service temporarily unavailable",
   );
   await expect(page.getByText("No matching opportunities")).not.toBeVisible();
+});
+
+test("theme defaults to light and remembers the selected mode", async ({ page }) => {
+  await page.goto("/");
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await expect(root).toHaveAttribute("data-theme", "light");
 });
 
 test("sidebar groups, search modes, placeholders and collapse", async ({ page }) => {

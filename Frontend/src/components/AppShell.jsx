@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Bell,
   Home,
@@ -13,13 +13,14 @@ import {
   BriefcaseBusiness,
   LogOut,
   Menu,
-  Moon,
   Search,
-  Sun,
   X,
 } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
-import { Button } from "./ui";
+import Brand from "./Brand";
+import RouteContent from "./RouteContent";
+import ThemeSelector from "./ThemeSelector";
+import { Disclosure } from "./ui";
 import api from "../services/api";
 
 export default function AppShell() {
@@ -91,14 +92,11 @@ export default function AppShell() {
       else nav.querySelector('a[href]')?.focus();
     };
   }, [open]);
-  const [dark, setDark] = useState(
-    () => document.documentElement.dataset.theme === "dark",
-  );
   const client = user?.role === "CLIENT";
   const home = client ? "/client/dashboard" : "/freelancer/dashboard";
   const links = [
-    { to: "/search", label: "Search", icon: Search },
     { to: home, label: "Home", icon: Home },
+    { to: "/search", label: "Search", icon: Search },
     { to: "/notifications", label: "Notifications", icon: Bell },
   ];
   const groups = [
@@ -131,10 +129,18 @@ export default function AppShell() {
       ],
     },
   ];
+  const currentPath = `${location.pathname}${location.search}`;
+  const activeSection = [...links, ...groups.flatMap((group) => group.items)].find(
+    ({ to }) => to === currentPath || (to === location.pathname && to !== home),
+  );
+  const pageName = activeSection?.label || (
+    location.pathname.startsWith("/jobs/") ? "Job details" :
+    location.pathname === "/profile" ? "My profile" :
+    location.pathname === "/messages" ? "Messages" : "Home"
+  );
   function navLink(to, label, Icon) {
-    const active =
-      `${location.pathname}${location.search}` === to ||
-      (to === "/search" && location.pathname === "/search");
+    const active = activeSection?.to === to ||
+      (to === "/messages" && location.pathname === to);
     return (
       <Link
         key={to}
@@ -148,16 +154,6 @@ export default function AppShell() {
         <span className="nav-text">{label}</span>
       </Link>
     );
-  }
-  function toggleTheme() {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.dataset.theme = next ? "dark" : "light";
-    try {
-      localStorage.setItem("dealancer-theme", next ? "dark" : "light");
-    } catch {
-      /* Theme still works without storage. */
-    }
   }
   return (
     <div className={`workspace ${collapsed ? "nav-collapsed" : ""}`}>
@@ -179,11 +175,7 @@ export default function AppShell() {
         aria-label="Main navigation"
       >
         <div className="nav-brand">
-          <Link to="/" className="wordmark">
-            <BriefcaseBusiness size={23} />
-            <span className="nav-text">Dealancer</span>
-            <span className="brand-dot" />
-          </Link>
+          <Brand />
           <button
             className="desktop-collapse icon-button"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -207,7 +199,8 @@ export default function AppShell() {
         </div>
         <Link
           to="/profile"
-          className="nav-profile"
+          className={`nav-profile ${location.pathname === "/profile" ? "active" : ""}`}
+          aria-current={location.pathname === "/profile" ? "page" : undefined}
           title="My profile"
           aria-label="My profile"
           onClick={() => setMenuPath(null)}
@@ -233,34 +226,42 @@ export default function AppShell() {
         <nav aria-label="Workspace">
           {links.map(({ to, label, icon }) => navLink(to, label, icon))}
           <div className="nav-work-groups">
-            {groups.map(({ label, icon: Icon, items }) => (
-              <div key={label}>
-                <button
-                  className={`nav-link nav-group ${items.some((item) => item.to === `${location.pathname}${location.search}`) ? "active" : ""}`}
-                  title={label}
-                  aria-label={label}
-                  aria-expanded={Boolean(expanded[label]) && !collapsed}
-                  aria-controls={`nav-${label}`}
-                  onClick={() => {
-                    setCollapsed(false);
-                    setExpanded({ ...expanded, [label]: !expanded[label] });
-                  }}
-                >
-                  <Icon size={21} />
-                  <span className="nav-text">{label}</span>
-                  {expanded[label] ? (
-                    <ChevronDown size={17} className="nav-text" />
-                  ) : (
-                    <ChevronRight size={17} className="nav-text" />
-                  )}
-                </button>
-                {expanded[label] && (
-                  <div id={`nav-${label}`} className="nav-submenu">
-                    {items.map(({ to, label }) => navLink(to, label))}
-                  </div>
-                )}
-              </div>
-            ))}
+            {groups.map(({ label, icon: Icon, items }) => {
+              const active = items.some((item) => item === activeSection) ||
+                (label === "Opportunities" && location.pathname.startsWith("/jobs/"));
+              const isExpanded = expanded[label] ?? active;
+              return (
+                <div key={label}>
+                  <button
+                    className={`nav-link nav-group ${active ? "active" : ""}`}
+                    title={label}
+                    aria-label={label}
+                    aria-expanded={isExpanded && !collapsed}
+                    aria-controls={`nav-${label}`}
+                    onClick={() => {
+                      setCollapsed(false);
+                      setExpanded((previous) => ({
+                        ...previous,
+                        [label]: collapsed || !isExpanded,
+                      }));
+                    }}
+                  >
+                    <Icon size={21} />
+                    <span className="nav-text">{label}</span>
+                    {isExpanded ? (
+                      <ChevronDown size={17} className="nav-text" />
+                    ) : (
+                      <ChevronRight size={17} className="nav-text" />
+                    )}
+                  </button>
+                  <Disclosure id={`nav-${label}`} open={isExpanded} className="nav-disclosure">
+                    <div className="nav-submenu">
+                      {items.map(({ to, label }) => navLink(to, label))}
+                    </div>
+                  </Disclosure>
+                </div>
+              );
+            })}
             {navLink("/messages", "Messages", MessageSquare)}
           </div>
         </nav>
@@ -282,7 +283,10 @@ export default function AppShell() {
             <button
               className="mobile-menu icon-button"
               ref={menuButtonRef}
-              onClick={() => setMenuPath(location.pathname)}
+              onClick={() => {
+                setCollapsed(false);
+                setMenuPath(location.pathname);
+              }}
               aria-label="Open navigation"
               aria-expanded={open}
               aria-controls="workspace-navigation"
@@ -291,35 +295,13 @@ export default function AppShell() {
             </button>
             <span>Workspace</span>
             <span className="breadcrumb-slash">/</span>
-            <strong>
-              {links.find((item) => item.to === location.pathname)?.label ||
-                (location.pathname === "/profile"
-                  ? "My profile"
-                  : location.pathname === "/finances"
-                    ? "Finances"
-                    : location.pathname === "/messages"
-                      ? "Messages"
-                      : "Workspace")}
-            </strong>
+            <strong>{pageName}</strong>
           </div>
           <div className="topbar-actions">
-            <span className="workspace-status">
-              <span className="status-dot" />
-              Ready for what's next
-            </span>
-            <Button
-              variant="ghost"
-              onClick={toggleTheme}
-              aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-              title={dark ? "Light mode" : "Dark mode"}
-            >
-              {dark ? <Sun size={18} /> : <Moon size={18} />}
-            </Button>
+            <ThemeSelector />
           </div>
         </header>
-        <div className="workspace-body" key={location.pathname}>
-          <Outlet />
-        </div>
+        <RouteContent className="workspace-body" />
       </div>
     </div>
   );

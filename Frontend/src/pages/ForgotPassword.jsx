@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
-import { Mail, ArrowLeft, CheckCircle } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { Alert, Button } from "../components/ui";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -29,11 +30,7 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Background blobs */}
-      <div className="absolute top-1/4 left-0 w-96 h-96 bg-primary/20 blur-[100px] rounded-full pointer-events-none -z-10" />
-      <div className="absolute bottom-0 right-0 w-96 h-96 bg-secondary/20 blur-[100px] rounded-full pointer-events-none -z-10" />
-
+    <main className="min-h-screen flex flex-col justify-center sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <Link
           to="/login"
@@ -42,35 +39,31 @@ export default function ForgotPassword() {
           <ArrowLeft className="w-4 h-4" /> Back to Login
         </Link>
 
-        <h2 className="text-center text-3xl font-extrabold text-slate-900 flex justify-center items-center gap-2">
-          <Mail className="text-primary" /> Reset Password
-        </h2>
-        <p className="mt-2 text-center text-sm text-slate-600">
-          Enter your registered email and we'll send you a reset link.
-        </p>
+        <h1 className="text-center">
+          {status === "success" ? "Check your inbox" : "Reset your password"}
+        </h1>
+        {status !== "success" && (
+          <p className="mt-2 text-center text-sm text-slate-600">
+            Enter the email address you use for Dealancer.
+          </p>
+        )}
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="glass py-8 px-4 sm:rounded-2xl sm:px-10">
           {status === "success" ? (
             <div className="flex flex-col items-center text-center space-y-4">
-              <CheckCircle className="w-16 h-16 text-green-500" />
-              <h3 className="text-xl font-bold text-slate-900">Check your inbox</h3>
-              <p className="text-slate-600 text-sm">{message}</p>
+              <Alert variant="success">{message}</Alert>
               <Link
                 to="/login"
-                className="mt-4 inline-block bg-primary hover:bg-primary-dark text-white px-6 py-2.5 rounded-xl font-medium transition-colors"
+                className="button button-primary"
               >
                 Return to Login
               </Link>
             </div>
           ) : (
             <form className="space-y-5" onSubmit={handleSubmit}>
-              {status === "error" && (
-                <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm">
-                  {message}
-                </div>
-              )}
+              {status === "error" && <Alert>{message}</Alert>}
 
               <div>
                 <label htmlFor="reset-email" className="block text-sm font-medium text-slate-700">
@@ -80,6 +73,7 @@ export default function ForgotPassword() {
                   <input
                     id="reset-email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -89,17 +83,13 @@ export default function ForgotPassword() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={status === "loading"}
-                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-md text-sm font-medium text-white bg-primary hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 transition-colors"
-              >
+              <Button type="submit" className="w-full" disabled={status === "loading"}>
                 {status === "loading" ? "Sending..." : "Send Reset Link"}
-              </button>
+              </Button>
             </form>
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
