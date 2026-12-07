@@ -19,7 +19,7 @@ For UI states, theme behavior, current screens and mock-based frontend coverage,
 
 - Keep React state local to components; keep shared authentication in `AuthContext`. Extract hooks/components for real duplication, not speculative frameworks.
 - In DRF, views own request/response behavior and permissions, serializers validate input, and models/migrations enforce persistence constraints. Extract small services within the owning Django app when multi-model workflows grow or are reused; do not add a generic repository layer.
-- Keep hiring and contract transitions explicit; preserve existing profile-creation signals. Use ORM composition and related-object loading (`select_related`, `prefetch_related`, annotations) to avoid N+1 queries and unbounded collection loading. Coordinate pagination changes with frontend counts.
+- Marketplace API writes affecting an existing job or its proposals acquire the job row lock first. Both status routes use the transition service in `jobs/services.py`. Hiring registers its email task after commit. Use ORM composition and related-object loading (`select_related`, `prefetch_related`, annotations) to avoid N+1 queries and unbounded collection loading. Coordinate pagination changes with frontend counts.
 - Preserve nested read fields and ID-array writes in serializers. Use `services/api.js`, shared UI exports, Lucide, existing theme tokens and responsive/accessibility conventions.
 - Add additive migrations only. Do not rewrite applied migration history, silently switch databases, or reset user data. Check related rows/cascades and rollback/data implications before schema changes.
 

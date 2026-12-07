@@ -6,7 +6,7 @@ Verify current source/configuration before acting; this file records known limit
 
 - Django settings contain hardcoded local secrets and DEBUG configuration; configuration hardening/rotation is separate authorized work. TOTP secrets are stored as a plain database field; there is no recovery-code workflow.
 - Default Django cache is process-local and unsuitable for multi-worker 2FA. A deployment needs a shared cache with atomic `add`/`incr`; a Celery/Redis broker does not configure Django's cache.
-- Existing hiring/transition code still needs concurrency hardening; serializer validation has edge cases. New invariants in [BUSINESS_RULES.md](BUSINESS_RULES.md) are requirements, not proof legacy code meets them.
+- Marketplace API locking covers application writes. Direct ORM and Django admin edits can bypass lifecycle rules. Legacy inconsistent records require separate review. Proposal delivery duration and duplicate taxonomy IDs still need explicit validation.
 - Backend `requirements.txt` omits Celery, a Redis client and a PostgreSQL driver although integrations/configuration reference them. A working local venv does not prove a clean install is reproducible. Resolve manifest gaps only in authorized dependency work.
 - Completed freelancer-profile validation does not fully enforce intended minimum skills per category; see [BUSINESS_RULES.md](BUSINESS_RULES.md). Do not mistake photo-only draft support for completion validation.
 

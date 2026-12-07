@@ -29,6 +29,9 @@ class BidSerializer(serializers.ModelSerializer):
         request = self.context["request"]
         job = data.get("job") or getattr(self.instance, "job", None)
 
+        if self.instance and job.pk != self.instance.job_id:
+            raise serializers.ValidationError({"job": "A proposal cannot move to another job."})
+
         # Rule: Can only bid on OPEN jobs
         if job.status != Job.Status.OPEN:
             raise serializers.ValidationError("You can only bid on open jobs.")
@@ -111,7 +114,7 @@ class JobDetailSerializer(serializers.ModelSerializer):
         # 1. Budget validation
         budget_min = data.get("budget_min", getattr(self.instance, "budget_min", None))
         budget_max = data.get("budget_max", getattr(self.instance, "budget_max", None))
-        if budget_min and budget_max and budget_min > budget_max:
+        if budget_min is not None and budget_max is not None and budget_min > budget_max:
             raise serializers.ValidationError({"budget_min": "budget_min cannot exceed budget_max."})
 
         # Retrieve categories and skills from input (or fallback to instance)
