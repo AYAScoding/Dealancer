@@ -18,6 +18,12 @@ A temporary local Redis server answered PING. A Celery worker on an isolated que
 
 During test teardown a Celery result object retried its Redis connection after the temporary server stopped. Both task results and the inbox receipt had already been verified.
 
+### Phase 2.1A local verification (2026-12-09)
+
+Migrations 0006–0008 succeeded first on a separate PostgreSQL database restored from a development dump, then on development under a marketplace write lock. Both had 10 jobs, 7 imported proposal versions with single milestones, 5 pinned contracts and zero marketplace audit findings. Checksums over all pre-existing job, bid and contract fields matched before and after each migration. The rehearsal copy and temporary archive were removed.
+
+All 39 PostgreSQL backend tests passed, including upgrades from 0005, rejection of an inconsistent contract, snapshot immutability and competing hires. Django system and migration checks passed. The focused Playwright hiring test passed with mocked API responses. The existing submission form creates a single milestone; custom plans are accepted through the API. Legacy PATCH clients that omit a version ID cannot detect another edit made since they last read the proposal.
+
 ## Frontend and product
 
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.

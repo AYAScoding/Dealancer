@@ -1,6 +1,7 @@
 # jobs/serializers.py
 from rest_framework import serializers
 from .models import Job, Bid, Contract
+from .proposals import publish_terms
 from users.models import SkillCategory, Skill
 from users.serializers import SkillCategorySerializer, SkillSerializer, validate_unique_ids
 
@@ -11,7 +12,16 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = ["id", "name"]
 
 
+class MilestoneSerializer(serializers.Serializer):
+    position = serializers.IntegerField(read_only=True)
+    scope = serializers.CharField()
+    due_day = serializers.IntegerField(min_value=1, max_value=2147483647)
+    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False, allow_null=True)
+
+
 class BidSerializer(serializers.ModelSerializer):
+    milestones = MilestoneSerializer(many=True, required=False, allow_empty=False)
+    proposal_version_id = serializers.IntegerField(source="current_version_id", read_only=True)
     freelancer = serializers.StringRelatedField(read_only=True)
     freelancer_id = serializers.PrimaryKeyRelatedField(source="freelancer", read_only=True)
     job_title = serializers.CharField(source="job.title", read_only=True)
@@ -20,7 +30,7 @@ class BidSerializer(serializers.ModelSerializer):
     class Meta:
         model = Bid
         fields = [
-            "id", "job", "job_title", "job_status", "freelancer", "freelancer_id", "cover_letter",
+            "id", "proposal_version_id", "milestones", "job", "job_title", "job_status", "freelancer", "freelancer_id", "cover_letter",
             "proposed_amount", "estimated_days", "status", "created_at",
         ]
         read_only_fields = ["freelancer", "freelancer_id", "job_title", "job_status", "status", "created_at"]
@@ -50,8 +60,23 @@ class BidSerializer(serializers.ModelSerializer):
         return data
 
     def create(self, validated_data):
-        validated_data["freelancer"] = self.context["request"].user
-        return super().create(validated_data)
+        milestones = validated_data.pop("milestones", None)
+        bid = Bid.objects.create(freelancer=self.context["request"].user, **validated_data)
+        return publish_terms(bid, validated_data, milestones)
+
+    def update(self, instance, validated_data):
+        validated_data.pop("job", None)
+        if not validated_data:
+            return instance
+        milestones = validated_data.pop("milestones", None)
+        return publish_terms(instance, validated_data, milestones)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        version = instance.current_version
+        for key in ("cover_letter", "estimated_days", "proposed_amount"):
+            data[key] = self.fields[key].to_representation(getattr(version, key))
+        return data
 
 
 class JobListSerializer(serializers.ModelSerializer):
@@ -111,9 +136,13 @@ class JobDetailSerializer(serializers.ModelSerializer):
             bids = obj.bids.all()
         else:
             bids = obj.bids.filter(freelancer=user)
+        bids = bids.select_related("current_version", "freelancer", "job").prefetch_related("current_version__milestones")
         return BidSerializer(bids, many=True, context=self.context).data
 
     def validate(self, data):
+        if (self.instance and "budget_type" in data and data["budget_type"] != self.instance.budget_type
+                and self.instance.bids.exists()):
+            raise serializers.ValidationError({"budget_type": "Existing proposals use the current budget type."})
         # 1. Budget validation
         budget_min = data.get("budget_min", getattr(self.instance, "budget_min", None))
         budget_max = data.get("budget_max", getattr(self.instance, "budget_max", None))
@@ -186,20 +215,21 @@ class JobDetailSerializer(serializers.ModelSerializer):
 
 
 class ContractSerializer(serializers.ModelSerializer):
+    milestones = MilestoneSerializer(source="hired_version.milestones", many=True, read_only=True)
     client = serializers.StringRelatedField(read_only=True)
     client_id = serializers.PrimaryKeyRelatedField(source="client", read_only=True)
     freelancer = serializers.StringRelatedField(read_only=True)
     freelancer_id = serializers.PrimaryKeyRelatedField(source="freelancer", read_only=True)
     job_title = serializers.CharField(source="job.title", read_only=True)
     job_status = serializers.CharField(source="job.status", read_only=True)
-    bid_cover_letter = serializers.CharField(source="accepted_bid.cover_letter", read_only=True)
-    estimated_days = serializers.IntegerField(source="accepted_bid.estimated_days", read_only=True)
+    bid_cover_letter = serializers.CharField(source="hired_version.cover_letter", read_only=True)
+    estimated_days = serializers.IntegerField(source="hired_version.estimated_days", read_only=True)
 
     class Meta:
         model = Contract
         fields = [
             "id", "client", "client_id", "freelancer", "freelancer_id",
-            "job", "job_title", "job_status", "accepted_bid", "bid_cover_letter",
+            "job", "job_title", "job_status", "accepted_bid", "hired_version", "milestones", "bid_cover_letter",
             "estimated_days", "amount", "status", "created_at", "updated_at",
         ]
         read_only_fields = fields

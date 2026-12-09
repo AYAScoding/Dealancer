@@ -14,11 +14,11 @@ class Command(BaseCommand):
         # this single SELECT one consistent snapshot even while hiring continues.
         rows = Job.objects.order_by("pk", "bids__pk").values_list(
             "pk", "status", "client_id", "client__role",
-            "bids__pk", "bids__status", "bids__estimated_days", "bids__freelancer__role",
+            "bids__pk", "bids__status", "bids__current_version__estimated_days", "bids__current_version__bid_id", "bids__freelancer__role",
             "contract__pk", "contract__status", "contract__client_id", "contract__freelancer_id",
             "contract__amount", "contract__accepted_bid_id", "contract__accepted_bid__job_id",
             "contract__accepted_bid__status", "contract__accepted_bid__freelancer_id",
-            "contract__accepted_bid__proposed_amount", named=True,
+            "contract__hired_version__proposed_amount", "contract__hired_version__bid_id", named=True,
         ).iterator(chunk_size=1000)
         findings = 0
 
@@ -45,7 +45,9 @@ class Command(BaseCommand):
                     report("bid", row.bids__pk, "unknown bid status")
                 if row.bids__freelancer__role != "FREELANCER":
                     report("bid", row.bids__pk, "bid owner has incorrect role")
-                if row.bids__estimated_days < 1:
+                if row.bids__current_version__bid_id != row.bids__pk:
+                    report("bid", row.bids__pk, "missing or mismatched current proposal")
+                elif row.bids__current_version__estimated_days < 1:
                     report("bid", row.bids__pk, "nonpositive proposal duration")
                 if row.contract__pk and row.bids__status == Bid.Status.PENDING:
                     report("bid", row.bids__pk, "pending bid on hired job")
@@ -70,6 +72,8 @@ class Command(BaseCommand):
                 report("contract", contract, "client mismatch")
             if row.contract__freelancer_id != row.contract__accepted_bid__freelancer_id:
                 report("contract", contract, "freelancer mismatch")
-            if row.contract__amount != row.contract__accepted_bid__proposed_amount:
+            if row.contract__hired_version__bid_id != row.contract__accepted_bid_id:
+                report("contract", contract, "pinned proposal belongs to another bid")
+            if row.contract__amount != row.contract__hired_version__proposed_amount:
                 report("contract", contract, "amount mismatch")
         self.stdout.write(f"Scanned {scanned} jobs. Findings: {findings}.")

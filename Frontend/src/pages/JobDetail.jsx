@@ -76,7 +76,9 @@ export default function JobDetail() {
     setActionError("");
     const bid = panel;
     try {
-      const { data } = await api.post(`/bids/${bid.id}/accept/`);
+      const { data } = await api.post(`/bids/${bid.id}/accept/`, {
+        proposal_version_id: bid.proposal_version_id,
+      });
       setJob((previous) => ({
         ...previous,
         status: "IN_PROGRESS",
@@ -97,7 +99,8 @@ export default function JobDetail() {
         setJob(data);
         if (
           data.bids?.some(
-            (item) => item.id === bid.id && item.status === "ACCEPTED",
+            (item) => item.id === bid.id && item.status === "ACCEPTED" &&
+              item.proposal_version_id === bid.proposal_version_id,
           )
         ) {
           setMessage(
@@ -327,6 +330,16 @@ export default function JobDetail() {
                 days
               </p>
               <p style={{ whiteSpace: "pre-wrap" }}>{panel.cover_letter}</p>
+              {panel.milestones?.length > 0 && (
+                <ol aria-label="Proposed milestones">
+                  {panel.milestones.map((step) => (
+                    <li key={step.position}>
+                      {step.scope} · Day {step.due_day}
+                      {step.amount != null && ` · ${money(step.amount)}`}
+                    </li>
+                  ))}
+                </ol>
+              )}
               {actionError && <Alert>{actionError}</Alert>}
               {job.status === "OPEN" && panel.status === "PENDING" && (
                 <>

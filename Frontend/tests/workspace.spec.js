@@ -24,6 +24,8 @@ const bid = {
   job_title: job.title,
   freelancer: "Jordan Lee",
   freelancer_id: "freelancer-1",
+  proposal_version_id: 17,
+  milestones: [{ position: 1, scope: "Deliver portfolio", due_day: 12, amount: "1800" }],
   cover_letter:
     "I can deliver a responsive, accessible portfolio with clear milestones.",
   proposed_amount: "1800",
@@ -233,7 +235,10 @@ test("client hiring reconciles a post-commit API failure", async ({ page }) => {
   await fixture(page, "CLIENT", { hireError: true });
   await page.goto("/jobs/14");
   await page.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Proposed milestones" })).toContainText("Deliver portfolio");
+  const hire = page.waitForRequest((req) => req.url().endsWith("/bids/4/accept/"));
   await page.getByRole("button", { name: "Confirm & hire freelancer" }).click();
+  expect((await hire).postDataJSON().proposal_version_id).toBe(17);
   await expect(
     page.getByText(
       "Freelancer hired. Your contract is ready in your workspace.",

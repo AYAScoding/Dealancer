@@ -91,7 +91,11 @@ class Bid(models.Model):
         related_name="submitted_bids",
     )
 
-    # Proposal content
+    current_version = models.ForeignKey(
+        "ProposalVersion", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    # Compatibility mirrors for legacy columns. Published terms live on ProposalVersion.
     cover_letter = models.TextField()
     proposed_amount = models.DecimalField(
         max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
@@ -112,8 +116,46 @@ class Bid(models.Model):
         unique_together = [("job", "freelancer")]
         ordering = ["-created_at"]
 
+    @property
+    def milestones(self):
+        return self.current_version.milestones
+
     def __str__(self):
         return f"Bid by {self.freelancer} on {self.job}"
+
+
+class ProposalVersion(models.Model):
+    bid = models.ForeignKey(Bid, on_delete=models.PROTECT, related_name="versions")
+    number = models.PositiveIntegerField()
+    imported = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    budget_type = models.CharField(max_length=10, choices=Job.BudgetType.choices)
+    cover_letter = models.TextField()
+    proposed_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    estimated_days = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["bid", "number"], name="proposal_version_per_bid"),
+            models.CheckConstraint(condition=models.Q(number__gte=1, estimated_days__gte=1, proposed_amount__gte=0),
+                                   name="valid_proposal_terms"),
+        ]
+
+
+class ProposedMilestone(models.Model):
+    version = models.ForeignKey(ProposalVersion, on_delete=models.PROTECT, related_name="milestones")
+    position = models.PositiveIntegerField()
+    scope = models.TextField()
+    due_day = models.PositiveIntegerField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2, null=True)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(fields=["version", "position"], name="milestone_position_per_version"),
+            models.CheckConstraint(condition=models.Q(position__gte=1, due_day__gte=1, amount__gte=0),
+                                   name="valid_milestone_terms"),
+        ]
 
 
 class Contract(models.Model):
@@ -133,6 +175,7 @@ class Contract(models.Model):
         related_name="freelancer_contracts",
     )
     job = models.OneToOneField(Job, on_delete=models.CASCADE, related_name="contract")
+    hired_version = models.ForeignKey(ProposalVersion, on_delete=models.PROTECT, related_name="contracts")
     accepted_bid = models.OneToOneField(Bid, on_delete=models.PROTECT, related_name="contract")
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)

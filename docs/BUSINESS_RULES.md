@@ -19,6 +19,14 @@ These are intended invariants for future changes, not claims that all legacy cod
 - Queue hiring email/notifications after commit, preferably using `transaction.on_commit`. A queue failure must not report a committed hire as failed; tasks should be retry-safe and observable.
 - Keep database uniqueness and foreign keys as well as serializer checks. Add constraints/migrations with focused tests and assess existing rows first. Use historical models in data migrations and plan rollback/data preservation. Review cascades before deleting users/jobs/bids linked to contracts; do not erase marketplace history to clear a constraint.
 
+## Proposal versions and direct hire
+
+- A published version contains the cover letter, decimal proposal amount, positive estimated duration and budget type. Each milestone has a scope and a cumulative due day from contract start. Positions follow input order. Due days may coincide, never decrease, and end on the final proposal day.
+- Fixed-price milestone amounts sum exactly to the proposed amount. Hourly milestones have no price and the existing hourly proposal amount retains its meaning. A job with proposals keeps its budget type.
+- Submit `milestones` as a list of objects with `scope`, `due_day` and (for fixed price) `amount`. Omitting the list on creation generates one milestone. An edit publishes a new snapshot. A flat edit to a single milestone adjusts its amount and final day; multi-milestone edits preserve the plan unless a replacement list is supplied. Incompatible totals or deadlines are rejected.
+- Bid responses include flat terms, `proposal_version_id` and ordered milestones. A PATCH may send the reviewed version ID to detect stale edits. Direct hire accepts that ID and returns a conflict if it is stale. An empty-body hire remains valid for an unrevised bid. Contract responses expose `hired_version` and contractual terms from that snapshot.
+- Withdraw a published proposal or cancel its job to retain history. Hard deletion of a bid or a job containing proposals is blocked. These proposed milestones describe terms only; the versioning foundation introduces no execution or negotiation states.
+
 ## Money and product boundaries
 
 - Use `Decimal`/`DecimalField`, never floating-point calculations for money. The UI formats USD; currency conversion and payment processing do not exist.

@@ -55,7 +55,7 @@ class IntegrityTests(MarketplaceFixtures, TestCase):
         self.owner.is_staff = self.owner.is_superuser = True
         self.owner.save()
         self.client.force_login(self.owner)
-        for obj in [self.job, self.bid, Contract.objects.get()]:
+        for obj in [self.job, self.bid, self.bid.current_version, self.bid.milestones.get(), Contract.objects.get()]:
             prefix = "admin:jobs_" + obj._meta.model_name
             change = reverse(prefix + "_change", args=[obj.pk])
             self.assertEqual(self.client.get(change).status_code, 200)

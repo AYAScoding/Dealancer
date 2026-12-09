@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 from users.models import CustomUser, Skill, SkillCategory
 from .models import Bid, Contract, Job
 from .services import accept_bid
+from .proposals import publish_terms
 
 
 class MarketplaceFixtures:
@@ -47,8 +48,11 @@ class MarketplaceFixtures:
         return job
 
     def make_bid(self, freelancer):
-        return Bid.objects.create(job=self.job, freelancer=freelancer, proposed_amount="42.50",
+        bid = Bid.objects.create(job=self.job, freelancer=freelancer, proposed_amount="42.50",
                                   estimated_days=2, cover_letter="Proposal")
+
+        bid.refresh_from_db()
+        return publish_terms(bid, {}, None)
 
     def hire(self):
         return self.api.post(f"/api/bids/{self.bid.pk}/accept/")

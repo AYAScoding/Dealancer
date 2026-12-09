@@ -72,8 +72,8 @@ class JobViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
     def perform_destroy(self, job):
-        if Contract.objects.filter(job=job).exists():
-            raise MarketplaceConflict("Jobs with contracts must retain their history.")
+        if job.bids.exists() or Contract.objects.filter(job=job).exists():
+            raise MarketplaceConflict("Jobs with proposals or contracts must retain their history.")
         job.delete()
 
     @action(detail=True, methods=["patch"])
@@ -97,9 +97,12 @@ class BidViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        queryset = Bid.objects.select_related("job", "freelancer", "current_version").prefetch_related(
+            "current_version__milestones"
+        )
         if getattr(user, "role", None) == "CLIENT":
-            return Bid.objects.filter(job__client=user).select_related("job", "freelancer")
-        return Bid.objects.filter(freelancer=user).select_related("job", "freelancer")
+            return queryset.filter(job__client=user)
+        return queryset.filter(freelancer=user)
 
     @transaction.atomic
     def perform_create(self, serializer):
@@ -114,6 +117,9 @@ class BidViewSet(viewsets.ModelViewSet):
             job = lock_job(bid.job_id)
             bid = get_object_or_404(Bid, pk=bid.pk, job=job)
             self.check_object_permissions(self.request, bid)
+            if self.action == "partial_update" and "proposal_version_id" in self.request.data:
+                if str(self.request.data["proposal_version_id"]) != str(bid.current_version_id):
+                    raise MarketplaceConflict("The proposal has changed. Review the current version.")
             if bid.status != Bid.Status.PENDING:
                 raise MarketplaceConflict("Only pending bids can be changed.")
         return bid
@@ -124,7 +130,8 @@ class BidViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
-        return super().destroy(request, *args, **kwargs)
+        self.get_object()
+        raise MarketplaceConflict("Published proposals must be withdrawn to preserve history.")
 
     @action(detail=True, methods=["patch"])
     @transaction.atomic
@@ -137,7 +144,7 @@ class BidViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
         bid = self.get_object()
-        accepted = accept_bid(request.user, bid.job_id, bid.pk)
+        accepted = accept_bid(request.user, bid.job_id, bid.pk, request.data.get("proposal_version_id"))
         return Response(self.get_serializer(accepted).data)
 
 
@@ -147,7 +154,7 @@ class ContractViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Contract.objects.select_related("client", "freelancer", "job", "accepted_bid")
+        queryset = Contract.objects.select_related("client", "freelancer", "job", "accepted_bid", "hired_version").prefetch_related("hired_version__milestones")
         if getattr(user, "role", None) == "CLIENT":
             return queryset.filter(client=user)
         return queryset.filter(freelancer=user)

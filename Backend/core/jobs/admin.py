@@ -1,11 +1,11 @@
 from django.contrib import admin
 
-from .models import Bid, Category, Contract, Job
+from .models import Bid, Category, Contract, Job, ProposalVersion, ProposedMilestone
 
 admin.site.register(Category)
 
 
-@admin.register(Job, Bid, Contract)
+@admin.register(Job, Bid, Contract, ProposalVersion, ProposedMilestone)
 class MarketplaceAdmin(admin.ModelAdmin):
     """Use the marketplace services for all writes to lifecycle records."""
 
