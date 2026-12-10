@@ -26,7 +26,7 @@ All 39 PostgreSQL backend tests passed, including upgrades from 0005, rejection 
 
 ### Phase 2.1B local verification (2026-12-10)
 
-Migration 0009 succeeded on a restored PostgreSQL copy and on local development. Both audits scanned 10 jobs with zero findings. No historical negotiation rounds were generated. All 50 backend tests passed. Django system and migration checks passed. The tests exercise negotiation and hiring on separate PostgreSQL connections, participant privacy, history retention, and transaction rollback. Negotiation is API-only. The existing frontend can hire unnegotiated bids; a negotiated bid requires a client that supplies the eligible round and version IDs.
+Migration 0009 succeeded on a restored PostgreSQL copy and on local development. Both audits scanned 10 jobs with zero findings. No historical negotiation rounds were generated. All 50 backend tests passed. Django system and migration checks passed. The tests exercise negotiation and hiring on separate PostgreSQL connections, participant privacy, history retention, and transaction rollback. At the Phase 2.1B release negotiation was API-only. Phase 2.1C adds the participant workflow to the job-detail drawer. See [frontend verification instructions](../Frontend/UI-NOTES.md) for the isolated PostgreSQL browser test.
 
 ## Frontend and product
 

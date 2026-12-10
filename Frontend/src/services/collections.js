@@ -31,3 +31,6 @@ export const money = (value) =>
     currency: "USD",
     maximumFractionDigits: 0,
   }).format(Number(value || 0));
+
+const proposalCurrency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+export const proposalPrice = value => proposalCurrency.format(value);

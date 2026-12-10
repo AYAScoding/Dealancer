@@ -1,9 +1,11 @@
-import { useContext, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Send } from "lucide-react";
+import ProposalEditor from "../components/ProposalEditor";
+import ProposalReview from "../components/ProposalReview";
 import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
-import { apiError, money } from "../services/collections";
+import { apiError, money, proposalPrice } from "../services/collections";
 import {
   Alert,
   Badge,
@@ -22,14 +24,10 @@ export default function JobDetail() {
   const [job, setJob] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [panel, setPanel] = useState(null);
+  const [search] = useSearchParams();
+  const [panel, setPanel] = useState(() => /^\d+$/.test(search.get("proposal")) ? search.get("proposal") : null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [form, setForm] = useState({
-    cover_letter: "",
-    proposed_amount: "",
-    estimated_days: "",
-  });
   const client = user?.role === "CLIENT";
   const owner = client && String(job?.client_id) === String(user?.id);
   useEffect(() => {
@@ -48,16 +46,13 @@ export default function JobDetail() {
     setMessage("");
     setPanel(value);
   }
-  async function submit(event) {
-    event.preventDefault();
+  async function submit(terms) {
     setBusy(true);
     setActionError("");
     try {
       const { data } = await api.post("/bids/", {
         job: job.id,
-        cover_letter: form.cover_letter,
-        proposed_amount: Number(form.proposed_amount),
-        estimated_days: Number(form.estimated_days),
+        ...terms,
       });
       setJob((previous) => ({
         ...previous,
@@ -66,63 +61,24 @@ export default function JobDetail() {
       setMessage("Your proposal was submitted successfully.");
       setPanel(null);
     } catch (err) {
-      setActionError(apiError(err, "Your proposal could not be submitted."));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function hire() {
-    setBusy(true);
-    setActionError("");
-    const bid = panel;
-    try {
-      const { data } = await api.post(`/bids/${bid.id}/accept/`, {
-        proposal_version_id: bid.proposal_version_id,
-      });
-      setJob((previous) => ({
-        ...previous,
-        status: "IN_PROGRESS",
-        bids: previous.bids.map((item) =>
-          item.id === bid.id
-            ? data
-            : item.status === "PENDING"
-              ? { ...item, status: "REJECTED" }
-              : item,
-        ),
-      }));
-      setMessage("Freelancer hired. Your contract is ready in your workspace.");
-      setPanel(null);
-    } catch (err) {
-      // A post-commit notification error must not turn a completed hire into a false failure.
-      try {
-        const { data } = await api.get(`/jobs/${id}/`);
-        setJob(data);
-        if (
-          data.bids?.some(
-            (item) => item.id === bid.id && item.status === "ACCEPTED" &&
-              item.proposal_version_id === bid.proposal_version_id,
-          )
-        ) {
-          setMessage(
-            "Freelancer hired. Your contract is ready in your workspace.",
-          );
+      if (err.response?.status === 409) {
+        try {
+          await refreshJob();
           setPanel(null);
-        } else
-          setActionError(
-            apiError(
-              err,
-              "Hiring was not completed. Please review the current project status.",
-            ),
-          );
-      } catch {
-        setActionError(
-          "We could not confirm the hiring status. Refresh the project before trying again.",
-        );
-      }
+          setError("");
+          setMessage("The proposal or project has changed. Review the refreshed project.");
+        } catch { setActionError("Could not refresh the project. Reload before trying again."); }
+      } else setActionError(apiError(err, "Your proposal could not be submitted."));
     } finally {
       setBusy(false);
     }
   }
+  const refreshJob = useCallback(async (signal) => {
+    const { data } = await api.get(`/jobs/${id}/`, { signal });
+    if (!signal?.aborted) setJob(data);
+    return data;
+  }, [id]);
+  const selected = job?.bids?.find(item => String(item.id) === String(panel));
   if (error) return <Alert>{error}</Alert>;
   if (!job) return <LoadingState label="Loading project details" />;
   const ownBid = !client ? job.bids?.[0] : null;
@@ -177,12 +133,12 @@ export default function JobDetail() {
                     <div>
                       <h3>{bid.freelancer}</h3>
                       <div className="row-meta">
-                        <span>{money(bid.proposed_amount)}</span>
+                        <span>{proposalPrice(bid.proposed_amount)}</span>
                         <span>{bid.estimated_days} days</span>
                         <StatusBadge status={bid.status} />
                       </div>
                     </div>
-                    <Button variant="secondary" onClick={() => openPanel(bid)}>
+                    <Button variant="secondary" onClick={() => openPanel(bid.id)}>
                       Review
                       <ArrowUpRight size={15} />
                     </Button>
@@ -204,8 +160,9 @@ export default function JobDetail() {
               </div>
               <p>{ownBid.cover_letter}</p>
               <div className="row-meta" style={{ marginTop: 20 }}>
-                <strong>{money(ownBid.proposed_amount)}</strong>
+                <strong>{proposalPrice(ownBid.proposed_amount)}</strong>
                 <span>{ownBid.estimated_days} days</span>
+                <Button variant="secondary" onClick={() => openPanel(ownBid.id)}>Manage proposal</Button>
               </div>
             </Card>
           )}
@@ -255,107 +212,23 @@ export default function JobDetail() {
         </Card>
       </div>
       <Drawer
-        open={Boolean(panel)}
+        open={panel === "proposal" || Boolean(selected)}
         title={panel === "proposal" ? "Your proposal" : "Review proposal"}
         onClose={() => {
           if (!busy) setPanel(null);
         }}
       >
         {panel === "proposal" ? (
-          <form onSubmit={submit}>
-            <p className="muted" style={{ fontSize: 13, marginBottom: 25 }}>
-              {job.title}
-            </p>
-            <label className="field">
-              Proposed amount ($)
-              <input
-                type="number"
-                min="1"
-                step="0.01"
-                required
-                value={form.proposed_amount}
-                onChange={(event) =>
-                  setForm({ ...form, proposed_amount: event.target.value })
-                }
-              />
-            </label>
-            <label className="field">
-              Estimated delivery (days)
-              <input
-                type="number"
-                min="1"
-                step="1"
-                required
-                value={form.estimated_days}
-                onChange={(event) =>
-                  setForm({ ...form, estimated_days: event.target.value })
-                }
-              />
-            </label>
-            <label className="field">
-              Cover letter
-              <textarea
-                required
-                rows={7}
-                value={form.cover_letter}
-                onChange={(event) =>
-                  setForm({ ...form, cover_letter: event.target.value })
-                }
-                placeholder="Your approach, relevant experience, and what you can deliver."
-              />
-            </label>
+          <>
             {actionError && <Alert>{actionError}</Alert>}
-            <div className="heading-actions">
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => setPanel(null)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" icon={Send} disabled={busy}>
-                {busy ? "Submitting..." : "Send proposal"}
-              </Button>
-            </div>
-          </form>
-        ) : (
-          panel && (
-            <>
-              <h3 style={{ fontSize: 23, marginBottom: 14 }}>
-                {panel.freelancer}
-              </h3>
-              <StatusBadge status={panel.status} />
-              <p className="muted" style={{ marginTop: 24 }}>
-                {money(panel.proposed_amount)} &middot; {panel.estimated_days}{" "}
-                days
-              </p>
-              <p style={{ whiteSpace: "pre-wrap" }}>{panel.cover_letter}</p>
-              {panel.milestones?.length > 0 && (
-                <ol aria-label="Proposed milestones">
-                  {panel.milestones.map((step) => (
-                    <li key={step.position}>
-                      {step.scope} · Day {step.due_day}
-                      {step.amount != null && ` · ${money(step.amount)}`}
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {actionError && <Alert>{actionError}</Alert>}
-              {job.status === "OPEN" && panel.status === "PENDING" && (
-                <>
-                  <p className="muted">
-                    Accepting creates a contract for{" "}
-                    {money(panel.proposed_amount)} and closes the project to
-                    other proposals.
-                  </p>
-                  <Button disabled={busy} onClick={hire}>
-                    {busy ? "Confirming..." : "Confirm & hire freelancer"}
-                  </Button>
-                </>
-              )}
-            </>
-          )
-        )}
+            <ProposalEditor hourly={job.budget_type === "HOURLY"} label="Send proposal" busy={busy}
+              onSave={submit} onCancel={() => setPanel(null)} />
+          </>
+        ) : selected && <ProposalReview key={selected.id} bid={selected} job={job} owner={owner}
+          busy={busy} setBusy={setBusy} refreshJob={refreshJob} onHired={() => {
+            setMessage("Freelancer hired. Your contract is ready in your workspace.");
+            setPanel(null);
+          }} />}
       </Drawer>
     </>
   );

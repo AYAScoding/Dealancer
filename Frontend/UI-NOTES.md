@@ -15,7 +15,8 @@
 
 - Dashboard counts are calculated from the current user's jobs, bids, and contracts, including paginated API results. Contract value is not represented as paid earnings.
 - Marketplace filters and sorting are functional and stored in the URL. The current implementation loads the collection before filtering; move to server-side pagination/filtering when volume warrants it.
-- Clients can open their jobs, review proposals, and accept a bid. If acceptance returns an error after saving, the frontend reloads the job and checks the accepted bid before displaying a failure.
+- The job-detail drawer supports structured proposal submission, revision, negotiation and final hiring. Freelancer proposal rows in the dashboard deep-link to the same drawer. A single delivery follows the flat proposal terms until the freelancer customizes the milestones. Fixed-price allocations are checked in integer cents; hourly plans use deliverables and cumulative due days.
+- Negotiation history loads the newest page first and displays rounds in chronological order. Earlier pages are available on demand. Comparing a counteroffer shows both snapshots, including milestone changes. HTTP 409 refreshes the job and history and requires a fresh decision. Final hiring sends the reviewed version and, for negotiated bids, its eligible agreement ID. A failed hire response is reconciled against the accepted bid and version.
 - Both roles can review their contracts and confirm completion or cancellation through the existing contract endpoints.
 - Proposal submission uses the returned bid instead of creating a temporary fake bid.
 - Public copy does not claim unimplemented payments, verification badges, partner relationships, or live marketplace statistics.
@@ -33,7 +34,7 @@ npm run test:ui
 
 The browser suite uses Microsoft Edge and port 5174. It can start Vite itself or reuse an existing server at that address. Tests intercept API requests with isolated fixtures; they do not mutate the development database. Screenshots are written to ignored `test-results/`.
 
-Run a separate manual check against Django with real client and freelancer accounts before release. Browser fixtures validate frontend workflows, not backend authorization, email delivery, payment processing, or database consistency.
+From the repository root on Windows, run `Backend/env/Scripts/python.exe -B Frontend/tests/support/run_negotiation_live.py` for the integrated proposal workflow. The runner creates a uniquely named local PostgreSQL test database, logs in two synthetic users, serves the SPA on port 5187 and points its shared API client at an isolated Django server. It verifies the pinned contract version, two negotiation rounds and one captured hiring email before dropping the database. Screenshots are written to the live test's directory under `Frontend/test-results/`.
 
 The frontend build and lint passed after the redesign. The fixture suite covers both local-time theme boundaries and the recovery and verification screens.
 
@@ -56,7 +57,7 @@ https://images.unsplash.com/photo-1497366754035-f200968a6e72
 
 ## Follow-up priorities
 
-1. Verify real-account hiring, profile saves, and contract transitions with the local backend.
+1. Verify profile saves and contract transitions with the local backend.
 2. Resolve the remaining authentication lint and dependency-audit findings.
 3. Add server-paginated dashboard summaries as the dataset grows.
 4. Build messaging, reviews, and payments only when their backend workflows are ready; avoid presenting static placeholders as working features.

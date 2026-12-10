@@ -21,7 +21,7 @@ import {
   StatusBadge,
   Tabs,
 } from "../components/ui";
-import { apiError, getCollection, money } from "../services/collections";
+import { apiError, getCollection, money, proposalPrice } from "../services/collections";
 import api from "../services/api";
 
 export default function Dashboard() {
@@ -233,7 +233,7 @@ export default function Dashboard() {
                     ) : (
                       <Link
                         className="surface work-row"
-                        to={`/jobs/${client ? item.id : item.job}`}
+                        to={client ? `/jobs/${item.id}` : `/jobs/${item.job}?proposal=${item.id}`}
                         key={item.id}
                       >
                         <div>
@@ -242,7 +242,7 @@ export default function Dashboard() {
                             <span>
                               {client
                                 ? `${money(item.budget_min)} - ${money(item.budget_max)}`
-                                : money(item.proposed_amount)}
+                                : proposalPrice(item.proposed_amount)}
                             </span>
                             <span>
                               {client

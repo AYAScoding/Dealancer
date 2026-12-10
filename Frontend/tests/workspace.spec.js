@@ -81,6 +81,7 @@ async function fixture(page, role = "FREELANCER", options = {}) {
     else if (path === "/jobs/" || path === "/jobs/my_jobs/")
       data = options.empty ? [] : [currentJob];
     else if (path === "/jobs/14/") data = currentJob;
+    else if (path === "/bids/4/negotiations/") data = {count:0, next:null, results:[]};
     else if (path === "/bids/4/accept/") {
       currentJob = {
         ...currentJob,
@@ -382,4 +383,74 @@ test("sidebar groups, search modes, placeholders and collapse", async ({ page })
   await expect(page.getByText('Messaging is coming soon')).toBeVisible();
   await expect(page.locator('.workspace-nav')).not.toHaveClass(/is-open/);
   await noOverflow(page);
+});
+
+test("milestone builder validates precise totals and cumulative deadlines", async ({ page }) => {
+  await fixture(page);
+  await page.goto("/jobs/14");
+  await page.getByRole("button", { name: "Submit a proposal" }).click();
+  await page.getByLabel("Cover letter").fill("Design and delivery");
+  await page.getByLabel("Proposed amount ($)").fill("0.30");
+  await page.getByLabel("Estimated delivery (days)").fill("4");
+  await page.getByRole("button", { name: "Add milestone" }).click();
+  const first = page.getByRole("group", { name: "Milestone 1", exact: true });
+  const last = page.getByRole("group", { name: "Milestone 2", exact: true });
+  await first.getByLabel("Due day").fill("2");
+  await first.getByLabel("Milestone amount ($)").fill("0.10");
+  await last.getByLabel("Deliverable").fill("Handoff");
+  await last.getByLabel("Milestone amount ($)").fill("0.19");
+  await expect(page.getByText("Milestone amounts must add up", { exact: false })).toBeVisible();
+  await last.getByLabel("Due day").fill("1");
+  await expect(page.getByRole("button", { name: "Send proposal" })).toBeDisabled();
+  await last.getByLabel("Due day").fill("4");
+  await last.getByLabel("Milestone amount ($)").fill("0.20");
+  const submit = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/bids/"));
+  await page.getByRole("button", { name: "Send proposal" }).click();
+  expect((await submit).postDataJSON().milestones.map(m => m.amount)).toEqual(["0.10", "0.20"]);
+});
+
+test("hourly milestone plan sends scope and days only", async ({ page }) => {
+  await fixture(page);
+  await page.route("**/api/jobs/14/", route => route.fulfill({ json: { ...job, budget_type:"HOURLY", bids:[] } }));
+  await page.goto("/jobs/14");
+  await page.getByRole("button", { name: "Submit a proposal" }).click();
+  await page.getByLabel("Cover letter").fill("Research");
+  await page.getByLabel("Hourly rate ($)").fill("42.50");
+  await page.getByLabel("Estimated delivery (days)").fill("2");
+  await page.getByRole("button", { name: "Customize milestones" }).click();
+  await expect(page.getByLabel("Milestone amount ($)")).toHaveCount(0);
+  const submit = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/bids/"));
+  await page.getByRole("button", { name: "Send proposal" }).click();
+  expect((await submit).postDataJSON().milestones).toEqual([{scope:"Research",due_day:2}]);
+});
+
+test("counter comparison, stale review recovery and exact negotiated hiring", async ({ page }) => {
+  await fixture(page, "CLIENT");
+  const target = { ...bid, id:17, number:1 };
+  const counter = { ...target, id:18, number:2, cover_letter:"Include handoff" };
+  const round = { id:5, state:"AWAITING_CLIENT", target_version:target, response_version:counter,
+    client_comment:"Add a handoff", response:"COUNTER", response_comment:"Included", created_at:"2026-12-01T10:00:00Z" };
+  let saved = false;
+  await page.route("**/api/jobs/14/", route => route.fulfill({json:{...job, status:saved?"IN_PROGRESS":"OPEN",
+    bids:[{...bid, proposal_version_id:18, status:saved?"ACCEPTED":"PENDING"}]}}));
+  await page.route("**/api/bids/4/negotiations/", route => route.fulfill({json:{count:1,next:null,results:[round]}}));
+  await page.route("**/api/bids/4/negotiations/5/review/", route => {
+    expect(route.request().postDataJSON()).toEqual({proposal_version_id:18,decision:"AGREE"});
+    round.state = "AGREED";
+    return route.fulfill({status:409,json:{detail:"Already resolved"}});
+  });
+  await page.route("**/api/bids/4/accept/", route => {
+    expect(route.request().postDataJSON()).toEqual({proposal_version_id:18,negotiation_id:5});
+    saved = true; return route.fulfill({json:{...bid,status:"ACCEPTED"}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/jobs/14");
+  await page.getByRole("button",{name:"Review",exact:true}).click();
+  await expect(page.getByText("Requested · v1")).toBeVisible();
+  await expect(page.getByText("Counteroffer · v2")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Confirm & hire freelancer"})).toHaveCount(0);
+  await page.getByRole("button",{name:"Agree to counteroffer"}).click();
+  await expect(page.getByRole("alert")).toContainText("proposal or negotiation has changed");
+  await page.getByRole("button",{name:"Confirm & hire freelancer"}).click();
+  await expect(page.getByText("Freelancer hired. Your contract is ready in your workspace.")).toBeVisible();
 });
