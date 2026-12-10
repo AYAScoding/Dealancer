@@ -15,7 +15,7 @@ class BaselineMigrationTests(TransactionTestCase):
     def setUp(self):
         super().setUp()
         apps = self.migrate(self.old)
-        self.addCleanup(self.migrate, MigrationExecutor(connection).loader.graph.leaf_nodes("jobs"))
+        self.addCleanup(self.migrate, MigrationExecutor(connection).loader.graph.leaf_nodes())
         User = apps.get_model("users", "CustomUser")
         owner = User.objects.create(email="owner@example.invalid", role="CLIENT")
         worker = User.objects.create(email="worker@example.invalid", role="FREELANCER")

@@ -69,6 +69,8 @@ class MarketplaceFixtures:
         winner.refresh_from_db()
         self.assertEqual(contract.amount, winner.proposed_amount)
         self.assertEqual(contract.status, Contract.Status.ACTIVE)
+        self.assertEqual(list(contract.execution_milestones.values_list("source_id", flat=True)),
+                         list(contract.hired_version.milestones.values_list("pk", flat=True)))
 
 
 class MarketplaceTests(MarketplaceFixtures, TestCase):

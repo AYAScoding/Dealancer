@@ -36,6 +36,12 @@ All 59 backend tests and 23 mocked browser tests passed. The live browser workfl
 
 Numeric marketplace links expire at cutover. Development avatar URLs are served by Django's media handler. Private attachments require permission-checked downloads. Signup and recovery use generic responses, but synchronous email can still affect response time.
 
+### Phase 2.2 local verification (2026-12-10)
+
+The execution migration ran on a restored PostgreSQL copy before local development. Five contracts produced five milestones: two open, two closed with completed contracts and one cancelled with its contract. Each hire predated its imported proposal baseline, so all five milestone deadlines are unknown. Both audits scanned 10 jobs with zero findings. Checksums over every original field, including UUIDs, matched across all six marketplace tables.
+
+All 68 PostgreSQL backend tests passed, including upgrade rollback, known-UUID access denials, concurrent hiring, negotiated snapshots and the execution write failure path. Sixteen mocked browser regressions passed. The separate live browser workflow negotiated twice, hired pinned version 4 and captured one hiring email in memory. OpenAPI validation covered both read endpoints, their UUID fields and the paginated list shape. Existing schema diagnostics for account views remain. The execution API currently uses the agreed scope as its title and records only contract-level closure outcomes.
+
 ## Frontend and product
 
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.

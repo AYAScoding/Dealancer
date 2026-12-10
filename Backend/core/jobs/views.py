@@ -4,6 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from drf_spectacular.utils import extend_schema
+from contracts.serializers import ContractMilestoneSerializer
 from . import negotiations
 from django.db.models import Count, Exists, OuterRef, Q
 from django.db import transaction
@@ -219,6 +220,10 @@ class BidViewSet(PublicResourceLookup, viewsets.ModelViewSet):
         return Response(self.get_serializer(accepted).data)
 
 
+class MilestonePagination(PageNumberPagination):
+    page_size = 50
+
+
 class ContractViewSet(PublicResourceLookup, viewsets.ReadOnlyModelViewSet):
     serializer_class = ContractSerializer
     permission_classes = [permissions.IsAuthenticated, IsProfileComplete]
@@ -231,6 +236,20 @@ class ContractViewSet(PublicResourceLookup, viewsets.ReadOnlyModelViewSet):
         if getattr(user, "role", None) == "CLIENT":
             return queryset.filter(client=user)
         return queryset.filter(freelancer=user)
+
+    @extend_schema(responses=ContractMilestoneSerializer(many=True))
+    @action(detail=True, methods=["get"], pagination_class=MilestonePagination)
+    def milestones(self, request, public_id=None, format=None):
+        contract = self.get_object()
+        rows = contract.execution_milestones.select_related("source", "contract")
+        return self.get_paginated_response(ContractMilestoneSerializer(self.paginate_queryset(rows), many=True).data)
+
+    @extend_schema(responses=ContractMilestoneSerializer)
+    @action(detail=True, methods=["get"], url_path="milestones/<uuid:milestone_id>")
+    def milestone(self, request, public_id=None, milestone_id=None, format=None):
+        contract = self.get_object()
+        item = get_object_or_404(contract.execution_milestones.select_related("source", "contract"), public_id=milestone_id)
+        return Response(ContractMilestoneSerializer(item).data)
 
     def _transition(self, request, new_status):
         contract = self.get_object()

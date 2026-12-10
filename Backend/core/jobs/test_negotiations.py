@@ -93,7 +93,10 @@ class NegotiationTests(NegotiationFlow, TestCase):
         self.assertEqual(self.review(second, version, "AGREE").data["state"], "AGREED")
         self.assertEqual(self.review(second, version, "DECLINE").status_code, 409)
         self.assertEqual(self.post(self.owner, self.bid, "accept", negotiation_id=second, proposal_version_id=version).status_code, 200)
-        self.assertEqual(str(Contract.objects.get().hired_version.public_id), version)
+        contract = Contract.objects.get()
+        self.assertEqual(str(contract.hired_version.public_id), version)
+        self.assertEqual(list(contract.execution_milestones.values_list("source_id", flat=True)),
+                         list(contract.hired_version.milestones.values_list("pk", flat=True)))
         audit = StringIO()
         call_command("audit_marketplace", stdout=audit)
         self.assertIn("Findings: 0", audit.getvalue())

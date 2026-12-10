@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "users.apps.UsersConfig",
     "jobs",
+    "contracts",
     "django_filters"
 ]
 

@@ -48,3 +48,11 @@ Explicit hiring closes unresolved competing rounds in the hiring transaction. Wi
 
 - Use `Decimal`/`DecimalField`, never floating-point calculations for money. The UI formats USD; currency conversion and payment processing do not exist.
 - Do not imply contract value is paid earnings. Reviews, payment processing, delivery approval and time tracking are not implemented. Talent search, notifications, finances and messaging remain placeholders; do not present placeholders as functional.
+
+## Contract milestone execution (Phase 2.2)
+
+Hiring creates one execution milestone per milestone in the pinned proposal, in the same transaction. Each starts OPEN and can run in parallel. Position is display order. The proposal has a single agreed scope field, so the execution title and scope both copy its full text. Fixed prices copy exactly. Hourly allocations remain null.
+
+A due day measures elapsed 24-hour days from the UTC contract creation timestamp. Equal offsets yield equal deadlines. A legacy contract that predates its imported baseline has no evidenced milestone deadline and exposes null. A genuinely published snapshot dated after the hire is inconsistent and stops backfill. The API derives overdue status at read time only for open milestones with a known deadline.
+
+Either participant may still complete or cancel the contract using the existing actions. Both contract and job transition routes close every open milestone in the same transaction: CLOSED_WITH_CONTRACT for completion, CANCELLED_WITH_CONTRACT for cancellation. Historical terminal contracts use the same labels. These labels describe the parent outcome only. No approval, submission, delivery time or independent milestone transition is recorded.

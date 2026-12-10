@@ -3,6 +3,9 @@ from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
+from contracts.models import ContractMilestone
+from contracts.services import InvalidMilestonePlan, create_execution_milestones
+
 from .models import Bid, Contract, Job, NegotiationRequest
 from .tasks import send_hiring_emails
 
@@ -58,8 +61,12 @@ def accept_bid(actor, job_id, bid_id, version_id=None, negotiation_id=None):
     bid.status = Bid.Status.ACCEPTED
     bid.save(update_fields=["status", "updated_at"])
     job.bids.filter(status=Bid.Status.PENDING).update(status=Bid.Status.REJECTED)
-    Contract.objects.create(job=job, client_id=job.client_id, freelancer_id=bid.freelancer_id,
-                            accepted_bid=bid, hired_version=version, amount=version.proposed_amount)
+    contract = Contract.objects.create(job=job, client_id=job.client_id, freelancer_id=bid.freelancer_id,
+                                       accepted_bid=bid, hired_version=version, amount=version.proposed_amount)
+    try:
+        create_execution_milestones(contract)
+    except InvalidMilestonePlan as error:
+        raise MarketplaceConflict(str(error)) from error
     transaction.on_commit(lambda: send_hiring_emails.delay(job.pk, bid.pk), robust=True)
     bid.job = job
     return bid
@@ -87,6 +94,9 @@ def transition_job(actor, job_id, target, *, contract_id=None):
             raise MarketplaceConflict("This transition requires an active contract and an in-progress job.")
         contract.status = target
         contract.save(update_fields=["status", "updated_at"])
+        milestone_status = (ContractMilestone.Status.CLOSED_WITH_CONTRACT if target == Job.Status.COMPLETED
+                            else ContractMilestone.Status.CANCELLED_WITH_CONTRACT)
+        contract.execution_milestones.filter(status=ContractMilestone.Status.OPEN).update(status=milestone_status)
         contract.job = job
 
     if target == Job.Status.CANCELLED:
