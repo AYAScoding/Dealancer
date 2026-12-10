@@ -82,8 +82,7 @@ export default function Profile() {
           setAllSkills(skillsRes.data.results || skillsRes.data);
           setAllCategories(catsRes.data.results || catsRes.data);
         }
-      } catch (e) {
-        console.error("Failed to load profile", e);
+      } catch {
         setErrorMsg("Failed to load profile details.");
       } finally {
         setLoading(false);
@@ -227,7 +226,6 @@ export default function Profile() {
         }, 1500);
       }
     } catch (err) {
-      console.error("Failed to update profile", err);
       let errorText = "Failed to update profile. Please try again.";
       if (err.response?.data) {
         errorText = Object.values(err.response.data).flat()[0] || errorText;

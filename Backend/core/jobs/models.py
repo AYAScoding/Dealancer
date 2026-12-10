@@ -1,3 +1,6 @@
+import uuid
+
+from django.contrib.postgres.functions import RandomUUID
 from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
@@ -19,7 +22,14 @@ class Category(models.Model):
         return self.name
 
 
-class Job(models.Model):
+class PublicResource(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, db_default=RandomUUID(), unique=True, editable=False)
+
+    class Meta:
+        abstract = True
+
+
+class Job(PublicResource):
     class Status(models.TextChoices):
         OPEN = "OPEN", "Open"
         IN_PROGRESS = "IN_PROGRESS", "In Progress"
@@ -77,7 +87,7 @@ class Job(models.Model):
         return self.title
 
 
-class Bid(models.Model):
+class Bid(PublicResource):
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
         ACCEPTED = "ACCEPTED", "Accepted"
@@ -124,7 +134,7 @@ class Bid(models.Model):
         return f"Bid by {self.freelancer} on {self.job}"
 
 
-class ProposalVersion(models.Model):
+class ProposalVersion(PublicResource):
     bid = models.ForeignKey(Bid, on_delete=models.PROTECT, related_name="versions")
     number = models.PositiveIntegerField()
     imported = models.BooleanField(default=False)
@@ -142,7 +152,7 @@ class ProposalVersion(models.Model):
         ]
 
 
-class ProposedMilestone(models.Model):
+class ProposedMilestone(PublicResource):
     version = models.ForeignKey(ProposalVersion, on_delete=models.PROTECT, related_name="milestones")
     position = models.PositiveIntegerField()
     scope = models.TextField()
@@ -158,7 +168,7 @@ class ProposedMilestone(models.Model):
         ]
 
 
-class Contract(models.Model):
+class Contract(PublicResource):
     class Status(models.TextChoices):
         ACTIVE = "ACTIVE", "Active"
         COMPLETED = "COMPLETED", "Completed"
@@ -188,7 +198,7 @@ class Contract(models.Model):
     def __str__(self):
         return f"Contract for {self.job}"
 
-class NegotiationRequest(models.Model):
+class NegotiationRequest(PublicResource):
     class State(models.TextChoices):
         AWAITING_FREELANCER = "AWAITING_FREELANCER"
         AWAITING_CLIENT = "AWAITING_CLIENT"

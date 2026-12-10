@@ -77,8 +77,9 @@ test("two participants negotiate, agree and hire the reviewed version", async ({
   await expect(client.getByText("Terms agreed. Final hiring is a separate step.")).toBeVisible();
   const [hire] = await Promise.all([client.waitForRequest(req=>req.url().endsWith("/accept/")),
     button(client,"Confirm & hire freelancer").click()]);
-  expect(hire.postDataJSON().negotiation_id).toBeGreaterThan(0);
-  expect(hire.postDataJSON().proposal_version_id).toBeGreaterThan(0);
+  const uuid4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  expect(hire.postDataJSON().negotiation_id).toMatch(uuid4);
+  expect(hire.postDataJSON().proposal_version_id).toMatch(uuid4);
   await expect(client.getByText("Freelancer hired. Your contract is ready in your workspace.")).toBeVisible();
   await client.context().close();
   await freelancer.context().close();

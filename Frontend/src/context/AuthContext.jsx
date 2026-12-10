@@ -100,8 +100,8 @@ export const AuthProvider = ({ children }) => {
     if (refreshToken) {
       try {
         await api.post("/auth/logout/", { refresh: refreshToken });
-      } catch (e) {
-        console.error("Logout API failed, forcing local logout", e);
+      } catch {
+        console.error("Logout API failed, forcing local logout.");
       }
     }
     localStorage.removeItem("accessToken");
@@ -116,8 +116,8 @@ export const AuthProvider = ({ children }) => {
         const res = await api.get("/auth/me/");
         setUser(res.data);
         return res.data;
-      } catch (error) {
-        console.error("Failed to fetch user during refresh:", error);
+      } catch {
+        console.error("Failed to fetch user during refresh.");
       }
     }
   };

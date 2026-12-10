@@ -11,6 +11,7 @@ These are intended invariants for future changes, not claims that all legacy cod
 
 ## Jobs, bids and contracts
 
+- Open jobs are visible to eligible marketplace users. Closed job briefs remain visible to the posting client and freelancers who applied. Only the posting client can read competing proposals. Each applicant retains access to their own proposal and negotiation history. Contract details are participant-only.
 - A job belongs to a client. A bid belongs to a freelancer and job, unique per pair. A contract links client, freelancer, one job and one accepted bid; job/accepted-bid links are one-to-one and accepted bid deletion is protected.
 - Only freelancers may submit proposals, only to open jobs, never their own. Edits cannot reassign jobs or bypass bid lifecycle. Derive ownership from `request.user`; status, accepted bid and contract amount are server-controlled.
 - States: jobs `OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`; bids `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`; contracts `ACTIVE`, `COMPLETED`, `CANCELLED`. Terminal records must not silently reopen.

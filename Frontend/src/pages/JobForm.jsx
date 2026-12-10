@@ -40,8 +40,7 @@ export default function JobForm() {
 
         setCategories(catData);
         setSkills(skillData);
-      } catch (err) {
-        console.error("Failed to load options", err);
+      } catch {
         setError("Could not load categories or skills from the server.");
       } finally {
         setFetchingData(false);

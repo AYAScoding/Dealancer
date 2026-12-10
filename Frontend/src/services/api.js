@@ -61,9 +61,9 @@ api.interceptors.response.use(
           // Update the failed request and retry it
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           return api(originalRequest);
-        } catch (refreshError) {
+        } catch {
           // Refresh token expired or is invalid
-          console.error("Refresh token failed", refreshError);
+          console.error("Refresh token failed.");
           localStorage.removeItem("accessToken");
           localStorage.removeItem("refreshToken");
           window.dispatchEvent(new Event("auth-expired")); // Custom event for AuthContext to pick up

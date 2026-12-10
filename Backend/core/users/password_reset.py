@@ -2,6 +2,7 @@
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -100,17 +101,11 @@ class PasswordResetConfirmView(APIView):
         try:
             user_pk = force_str(urlsafe_base64_decode(uid))
             user = User.objects.get(pk=user_pk)
-        except (User.DoesNotExist, ValueError, TypeError):
-            return Response(
-                {"detail": "Invalid reset link."}, status=status.HTTP_400_BAD_REQUEST
-            )
+        except (User.DoesNotExist, ValidationError, ValueError, TypeError):
+            user = None
 
-        # Validate token (also checks expiry — default 24h, configurable via PASSWORD_RESET_TIMEOUT)
-        if not default_token_generator.check_token(user, token):
-            return Response(
-                {"detail": "Reset link is invalid or has expired."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        if user is None or not default_token_generator.check_token(user, token):
+            return Response({"detail": "Invalid or expired reset link."}, status=status.HTTP_400_BAD_REQUEST)
 
         user.set_password(new_password)
         user.save()

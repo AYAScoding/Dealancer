@@ -1,8 +1,16 @@
 import { expect, test } from "@playwright/test";
 
+const ids = {
+  job: "00000000-0000-4000-8000-000000000014",
+  bid: "00000000-0000-4000-8000-000000000004",
+  version: "00000000-0000-4000-8000-000000000017",
+  counter: "00000000-0000-4000-8000-000000000018",
+  round: "00000000-0000-4000-8000-000000000005",
+  contract: "00000000-0000-4000-8000-000000000002",
+};
 const category = { id: 1, name: "Development" };
 const job = {
-  id: 14,
+  id: ids.job,
   title: "Build a thoughtful portfolio website",
   description:
     "Create a responsive portfolio with accessible navigation and a clear editorial layout.",
@@ -19,12 +27,12 @@ const job = {
   bid_count: 1,
 };
 const bid = {
-  id: 4,
-  job: 14,
+  id: ids.bid,
+  job: ids.job,
   job_title: job.title,
   freelancer: "Jordan Lee",
   freelancer_id: "freelancer-1",
-  proposal_version_id: 17,
+  proposal_version_id: ids.version,
   milestones: [{ position: 1, scope: "Deliver portfolio", due_day: 12, amount: "1800" }],
   cover_letter:
     "I can deliver a responsive, accessible portfolio with clear milestones.",
@@ -38,8 +46,8 @@ async function fixture(page, role = "FREELANCER", options = {}) {
   let contracts = options.contracts
     ? [
         {
-          id: 2,
-          job: 14,
+          id: ids.contract,
+          job: ids.job,
           job_title: job.title,
           job_status: "IN_PROGRESS",
           client: "Alex Morgan",
@@ -80,9 +88,9 @@ async function fixture(page, role = "FREELANCER", options = {}) {
     else if (path === "/auth/2fa/status/") data = { is_2fa_enabled: false };
     else if (path === "/jobs/" || path === "/jobs/my_jobs/")
       data = options.empty ? [] : [currentJob];
-    else if (path === "/jobs/14/") data = currentJob;
-    else if (path === "/bids/4/negotiations/") data = {count:0, next:null, results:[]};
-    else if (path === "/bids/4/accept/") {
+    else if (path === `/jobs/${ids.job}/`) data = currentJob;
+    else if (path === `/bids/${ids.bid}/negotiations/`) data = {count:0, next:null, results:[]};
+    else if (path === `/bids/${ids.bid}/accept/`) {
       currentJob = {
         ...currentJob,
         status: "IN_PROGRESS",
@@ -98,7 +106,7 @@ async function fixture(page, role = "FREELANCER", options = {}) {
       data = { ...bid, ...route.request().postDataJSON() };
       currentJob = { ...currentJob, bids: [data] };
     } else if (path === "/bids/") data = options.empty ? [] : [bid];
-    else if (path === "/contracts/2/complete/") {
+    else if (path === `/contracts/${ids.contract}/complete/`) {
       contracts = [
         { ...contracts[0], status: "COMPLETED", job_status: "COMPLETED" },
       ];
@@ -232,14 +240,29 @@ test("marketplace search, filters, proposal, and keyboard dismissal", async ({
   ).toBeVisible();
 });
 
+test("proposal links open only a returned bid and numeric project links are rejected", async ({ page }) => {
+  await fixture(page, "CLIENT");
+  const requests = [];
+  page.on("request", req => requests.push(new URL(req.url()).pathname));
+  await page.goto(`/jobs/${ids.job}?proposal=${ids.bid}`);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goto(`/jobs/${ids.job}?proposal=${ids.counter}`);
+  await expect(page.getByRole("heading", { name: job.title })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(requests).not.toContain(`/api/bids/${ids.counter}/negotiations/`);
+  await page.goto("/jobs/14");
+  await expect(page.getByRole("alert")).toContainText("This project link is invalid.");
+  expect(requests).not.toContain("/api/jobs/14/");
+});
+
 test("client hiring reconciles a post-commit API failure", async ({ page }) => {
   await fixture(page, "CLIENT", { hireError: true });
-  await page.goto("/jobs/14");
+  await page.goto(`/jobs/${ids.job}`);
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByRole("list", { name: "Proposed milestones" })).toContainText("Deliver portfolio");
-  const hire = page.waitForRequest((req) => req.url().endsWith("/bids/4/accept/"));
+  const hire = page.waitForRequest((req) => req.url().endsWith(`/bids/${ids.bid}/accept/`));
   await page.getByRole("button", { name: "Confirm & hire freelancer" }).click();
-  expect((await hire).postDataJSON().proposal_version_id).toBe(17);
+  expect((await hire).postDataJSON().proposal_version_id).toBe(ids.version);
   await expect(
     page.getByText(
       "Freelancer hired. Your contract is ready in your workspace.",
@@ -387,7 +410,7 @@ test("sidebar groups, search modes, placeholders and collapse", async ({ page })
 
 test("milestone builder validates precise totals and cumulative deadlines", async ({ page }) => {
   await fixture(page);
-  await page.goto("/jobs/14");
+  await page.goto(`/jobs/${ids.job}`);
   await page.getByRole("button", { name: "Submit a proposal" }).click();
   await page.getByLabel("Cover letter").fill("Design and delivery");
   await page.getByLabel("Proposed amount ($)").fill("0.30");
@@ -411,8 +434,8 @@ test("milestone builder validates precise totals and cumulative deadlines", asyn
 
 test("hourly milestone plan sends scope and days only", async ({ page }) => {
   await fixture(page);
-  await page.route("**/api/jobs/14/", route => route.fulfill({ json: { ...job, budget_type:"HOURLY", bids:[] } }));
-  await page.goto("/jobs/14");
+  await page.route(`**/api/jobs/${ids.job}/`, route => route.fulfill({ json: { ...job, budget_type:"HOURLY", bids:[] } }));
+  await page.goto(`/jobs/${ids.job}`);
   await page.getByRole("button", { name: "Submit a proposal" }).click();
   await page.getByLabel("Cover letter").fill("Research");
   await page.getByLabel("Hourly rate ($)").fill("42.50");
@@ -426,25 +449,25 @@ test("hourly milestone plan sends scope and days only", async ({ page }) => {
 
 test("counter comparison, stale review recovery and exact negotiated hiring", async ({ page }) => {
   await fixture(page, "CLIENT");
-  const target = { ...bid, id:17, number:1 };
-  const counter = { ...target, id:18, number:2, cover_letter:"Include handoff" };
-  const round = { id:5, state:"AWAITING_CLIENT", target_version:target, response_version:counter,
+  const target = { ...bid, id:ids.version, number:1 };
+  const counter = { ...target, id:ids.counter, number:2, cover_letter:"Include handoff" };
+  const round = { id:ids.round, state:"AWAITING_CLIENT", target_version:target, response_version:counter,
     client_comment:"Add a handoff", response:"COUNTER", response_comment:"Included", created_at:"2026-12-01T10:00:00Z" };
   let saved = false;
-  await page.route("**/api/jobs/14/", route => route.fulfill({json:{...job, status:saved?"IN_PROGRESS":"OPEN",
-    bids:[{...bid, proposal_version_id:18, status:saved?"ACCEPTED":"PENDING"}]}}));
-  await page.route("**/api/bids/4/negotiations/", route => route.fulfill({json:{count:1,next:null,results:[round]}}));
-  await page.route("**/api/bids/4/negotiations/5/review/", route => {
-    expect(route.request().postDataJSON()).toEqual({proposal_version_id:18,decision:"AGREE"});
+  await page.route(`**/api/jobs/${ids.job}/`, route => route.fulfill({json:{...job, status:saved?"IN_PROGRESS":"OPEN",
+    bids:[{...bid, proposal_version_id:ids.counter, status:saved?"ACCEPTED":"PENDING"}]}}));
+  await page.route(`**/api/bids/${ids.bid}/negotiations/`, route => route.fulfill({json:{count:1,next:null,results:[round]}}));
+  await page.route(`**/api/bids/${ids.bid}/negotiations/${ids.round}/review/`, route => {
+    expect(route.request().postDataJSON()).toEqual({proposal_version_id:ids.counter,decision:"AGREE"});
     round.state = "AGREED";
     return route.fulfill({status:409,json:{detail:"Already resolved"}});
   });
-  await page.route("**/api/bids/4/accept/", route => {
-    expect(route.request().postDataJSON()).toEqual({proposal_version_id:18,negotiation_id:5});
+  await page.route(`**/api/bids/${ids.bid}/accept/`, route => {
+    expect(route.request().postDataJSON()).toEqual({proposal_version_id:ids.counter,negotiation_id:ids.round});
     saved = true; return route.fulfill({json:{...bid,status:"ACCEPTED"}});
   });
   await page.setViewportSize({width:390,height:844});
-  await page.goto("/jobs/14");
+  await page.goto(`/jobs/${ids.job}`);
   await page.getByRole("button",{name:"Review",exact:true}).click();
   await expect(page.getByText("Requested · v1")).toBeVisible();
   await expect(page.getByText("Counteroffer · v2")).toBeVisible();

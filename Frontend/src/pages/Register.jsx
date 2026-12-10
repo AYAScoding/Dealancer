@@ -88,7 +88,7 @@ export default function Register() {
           </div>
           <h1 className="text-2xl font-bold text-slate-900 mb-2">Check your inbox!</h1>
           <p className="text-slate-600 mb-6">
-            A verification link was sent to{" "}
+            If this address is new, a verification link was sent to{" "}
             <span className="font-semibold text-slate-800">{formData.email}</span>. Click it to activate your account before logging in.
           </p>
           <Link

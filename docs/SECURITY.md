@@ -9,9 +9,17 @@ Apply this guide to authentication, authorization, uploads, private data, and se
 - Use explicit serializer allowlists/read-only fields. Never trust client-supplied owner, role, staff/verification, status, accepted bid, amount, ratings or other privileged values.
 - Test denied access with a second client and a second freelancer, not only anonymous requests.
 
+## Public identities and resource access
+
+Marketplace routes and payloads use UUID v4 strings in the existing `id` and relationship fields. Jobs, bids, versions, proposed milestones, negotiation rounds and contracts retain their database primary keys for joins. PostgreSQL generates unique public IDs and rejects edits. Category and skill IDs remain integers. Accounts already use UUID primary keys and profile reads and writes resolve the caller through `request.user`.
+
+Open job briefs are discoverable to authenticated users with complete profiles. After a job closes, its owner and freelancers who applied can still read the brief. Each freelancer sees only their own proposal. The client sees proposals only on their own job. Both contract participants can read their contract. Private lookups are scoped before resolving the ID. A wrong-role participant can receive 403, an unrelated caller receives 404, and a stale version on an authorized workflow receives 409.
+
+Apply the same rules to future contract milestones, submissions, attachments (including downloads), disputes and payments. Derive participants from stored relationships. Resolve children through the authorized parent and recheck the selected version or round under the shared job lock before writes. Test lists, detail reads, writes and nested actions using known foreign UUIDs.
+
 ## Credentials and two-factor authentication
 
-- Use Django password hashing, validators and token utilities. Password resets use registration strength, non-enumerating responses, and distinguish invalid, expired and already-used links.
+- Use Django password hashing, validators and token utilities. Apply registration-strength password validation to resets. Registration and recovery responses should protect account existence. Invalid verification and reset links return a generic error. Logout can revoke only the authenticated account's refresh token. Keep raw HTTP errors out of console logs because their request configuration can contain credentials.
 - Preserve login response `{user, tokens: {access, refresh}}` and 2FA challenge `{requires_2fa, ephemeral_token}`. Do not issue JWTs before OTP succeeds.
 - 2FA challenges are signed, five-minute, single-use, credential/secret-bound, limited-attempt and throttled; require active/verified accounts. Keep OTPs as six-character strings and verify timezone-aware. Do not widen windows to mask clock drift.
 - Keep ephemeral challenge/setup secrets in component memory, never localStorage, URLs, analytics or logs. Keep pending setup stable on retries; regenerate only on explicit restart. Never return an enrolled TOTP secret. Disable requires a current OTP; do not add a recovery bypass.

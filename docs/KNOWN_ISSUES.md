@@ -28,6 +28,14 @@ All 39 PostgreSQL backend tests passed, including upgrades from 0005, rejection 
 
 Migration 0009 succeeded on a restored PostgreSQL copy and on local development. Both audits scanned 10 jobs with zero findings. No historical negotiation rounds were generated. All 50 backend tests passed. Django system and migration checks passed. The tests exercise negotiation and hiring on separate PostgreSQL connections, participant privacy, history retention, and transaction rollback. At the Phase 2.1B release negotiation was API-only. Phase 2.1C adds the participant workflow to the job-detail drawer. See [frontend verification instructions](../Frontend/UI-NOTES.md) for the isolated PostgreSQL browser test.
 
+### Phase 2.1D local verification (2026-12-10)
+
+Migration 0010 was rehearsed on a restored PostgreSQL copy and applied to development. Checksums over every pre-existing field matched for 10 jobs, 7 bids, 7 proposal versions, 7 proposed milestones and 5 contracts. Development had zero negotiation rounds. A separate migration test covered a resolved round. Both audits reported zero findings.
+
+All 59 backend tests and 23 mocked browser tests passed. The live browser workflow used two synthetic accounts and a disposable PostgreSQL database. It completed two negotiation rounds, pinned version 4 at hiring and captured one hiring email in memory. Django system and migration checks, the production build and the diff whitespace check passed. The OpenAPI document validated and marketplace UUID fields and path parameters were checked. Existing account-view schema inference diagnostics and the Vite main-chunk size warning remain.
+
+Numeric marketplace links expire at cutover. Development avatar URLs are served by Django's media handler. Private attachments require permission-checked downloads. Signup and recovery use generic responses, but synchronous email can still affect response time.
+
 ## Frontend and product
 
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.

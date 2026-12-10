@@ -6,6 +6,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from .models import CustomUser
 from drf_spectacular.utils import extend_schema
+from django.db import IntegrityError, transaction
 from django.core import signing
 import base64
 from io import BytesIO
@@ -70,10 +71,17 @@ class RegisterView(APIView):
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
-        send_verification_email(user, request)
+        try:
+            with transaction.atomic():
+                user = serializer.save()
+        except IntegrityError:
+            email = CustomUser.objects.normalize_email(serializer.validated_data["email"])
+            if not CustomUser.objects.filter(email=email).exists():
+                raise
+        else:
+            send_verification_email(user, request)
         return Response(
-            {"message": "Account created. Please verify your email."},
+            {"message": "If this address is new, check your inbox to verify it."},
             status=status.HTTP_201_CREATED
         )
 
@@ -96,6 +104,7 @@ class LoginView(APIView):
         try:
             user = CustomUser.objects.get(email=email)
         except CustomUser.DoesNotExist:
+            CustomUser().set_password(password)
             return Response(
                 {"error": "Invalid credentials."},
                 status=status.HTTP_401_UNAUTHORIZED
@@ -132,31 +141,15 @@ class VerifyEmailView(APIView):
         try:
             user_pk = force_str(urlsafe_base64_decode(uid))
             user = CustomUser.objects.get(pk=user_pk)
-        except (CustomUser.DoesNotExist, ValueError, TypeError):
-            return Response(
-                {"error": "Invalid verification link."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        except (CustomUser.DoesNotExist, DjangoValidationError, ValueError, TypeError):
+            user = None
 
-        # Check the token is valid for this user
-        if not email_verification_token.check_token(user, token):
-            # If the link is invalid but the user is ALREADY verified,
-            # don't show an error. It likely means they clicked it twice
-            # or the request was re-transmitted.
-            if user.is_verified:
-                return Response(
-                    {"message": "Email is already verified. You can log in."},
-                    status=status.HTTP_200_OK
-                )
-            
-            return Response(
-                {"error": "Verification link is invalid or has already been used."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        if user is None or not email_verification_token.check_token(user, token):
+            return Response({"error": "Invalid or expired verification link."}, status=status.HTTP_400_BAD_REQUEST)
 
         # All good — verify the user
         user.is_verified = True
-        user.save()
+        user.save(update_fields=["is_verified"])
 
         return Response(
             {"message": "Email verified successfully. You can now log in."},
@@ -170,7 +163,11 @@ class LogoutView(APIView):
     def post(self, request):
         try:
             refresh_token = request.data.get("refresh")
+            if not isinstance(refresh_token, str) or not refresh_token:
+                raise TokenError()
             token = RefreshToken(refresh_token)
+            if str(token.get("user_id")) != str(request.user.pk):
+                raise TokenError()
             token.blacklist()
             return Response(
                 {"message": "Logged out successfully."},
@@ -331,7 +328,6 @@ from .models import FreelancerProfile, ClientProfile
 from .serializers import FreelancerProfileSerializer, ClientProfileSerializer
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework import generics, status
-from django.db import transaction
 
 
 class ProfileView(generics.RetrieveUpdateAPIView):

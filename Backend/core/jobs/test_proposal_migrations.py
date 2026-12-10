@@ -48,3 +48,21 @@ class BaselineMigrationTests(TransactionTestCase):
         finally:
             self.contract.amount = 10
             self.contract.save()
+
+    def test_public_ids_preserve_business_fields_and_resolved_history(self):
+        apps = self.migrate([("jobs", "0009_negotiation_requests")])
+        bid = apps.get_model("jobs", "Bid").objects.get(pk=self.bid.pk)
+        apps.get_model("jobs", "NegotiationRequest").objects.create(
+            bid=bid, target_version_id=bid.current_version_id, client_comment="Reviewed.",
+            state="AGREED", response="ACCEPT", responded_at=bid.created_at, resolved_at=bid.created_at,
+        )
+        apps.get_model("jobs", "Job").objects.create(client_id=self.contract.client_id, budget_min=0, budget_max=10)
+        names = ("Job", "Bid", "Contract", "ProposalVersion", "ProposedMilestone", "NegotiationRequest")
+        before = {name: list(apps.get_model("jobs", name).objects.order_by("pk").values()) for name in names}
+        apps = self.migrate([("jobs", "0010_marketplace_public_ids")])
+        for name in names:
+            rows = list(apps.get_model("jobs", name).objects.order_by("pk").values())
+            ids = [row.pop("public_id") for row in rows]
+            self.assertTrue(all(identifier.version == 4 for identifier in ids))
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertEqual(rows, before[name])

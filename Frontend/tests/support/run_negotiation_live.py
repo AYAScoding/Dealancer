@@ -69,7 +69,7 @@ def run():
             thread.start()
             try:
                 env = {**os.environ, "DEALANCER_NEGOTIATION_TEST":"1", "DEALANCER_BROWSER_PASSWORD":password,
-                       "DEALANCER_JOB_ID":str(job.pk), "VITE_API_BASE_URL":f"http://127.0.0.1:{server.server_port}/api"}
+                       "DEALANCER_JOB_ID":str(job.public_id), "VITE_API_BASE_URL":f"http://127.0.0.1:{server.server_port}/api"}
                 subprocess.run([shutil.which("node"), "node_modules/@playwright/test/cli.js", "test",
                                 "negotiation-live.spec.js", "--workers=1"], cwd=frontend, env=env, check=True)
             finally:

@@ -38,7 +38,7 @@ def accept_bid(actor, job_id, bid_id, version_id=None, negotiation_id=None):
     version = bid.current_version
     if version is None or version.bid_id != bid.pk:
         raise MarketplaceConflict("This bid has no valid current proposal.")
-    if (version_id is None and version.number != 1) or (version_id is not None and str(version_id) != str(version.pk)):
+    if (version_id is None and version.number != 1) or (version_id is not None and str(version_id) != str(version.public_id)):
         raise MarketplaceConflict("Review the current proposal and hire its explicit proposal_version_id.")
 
     latest = bid.negotiations.order_by("-pk").first()
@@ -46,8 +46,8 @@ def accept_bid(actor, job_id, bid_id, version_id=None, negotiation_id=None):
         eligible_id = latest.response_version_id or latest.target_version_id
         if (latest.state != NegotiationRequest.State.AGREED or latest.response not in ("ACCEPT", "COUNTER")
                 or (latest.response == "COUNTER") != bool(latest.response_version_id)
-                or str(latest.pk) != str(negotiation_id)
-                or eligible_id != version.pk or str(version.pk) != str(version_id)):
+                or str(latest.public_id) != str(negotiation_id)
+                or eligible_id != version.pk or str(version.public_id) != str(version_id)):
             raise MarketplaceConflict("Hire requires the latest agreed negotiation and its exact proposal version.")
     elif negotiation_id is not None:
         raise MarketplaceConflict("This bid has no matching negotiation.")

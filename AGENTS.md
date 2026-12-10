@@ -35,6 +35,7 @@ Dealancer is a local-first, two-sided freelancing marketplace and a senior softw
 - Derive ownership from `request.user`; enforce permissions in backend views and list querysets. Treat roles, ownership, statuses, accepted bids, amounts, ratings, and other privileged values as server-controlled. Use `Decimal` for money. Keep hiring, contract transitions, and linked database writes atomic and safe under concurrency.
 - Preserve API serializer contracts, URL/deep-link behavior, accessibility, responsive layouts, and light/dark theme conventions. Do not present placeholders, contract value, or mocked UI flows as working payments or backend enforcement.
 - Add additive migrations; preserve history and data. Avoid N+1 queries and unbounded collections; coordinate pagination changes with frontend consumers.
+- Give each new sensitive resource an immutable UUID v4 for public use. Scope lists, detail lookups and actions to the caller, verify nested relationships, and test access with another participant's valid UUID. This applies to contract milestones, submissions, attachments, disputes and payments. See [Security](docs/SECURITY.md).
 - Build professional, intuitive, consistent interfaces with clear hierarchy, typography, spacing, accessibility and interaction feedback for both client and freelancer journeys. Reuse existing components and conventions; avoid unnecessary redesign, decoration and excessive visual checks.
 
 ## Mentorship and post-task report

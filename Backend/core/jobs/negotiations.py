@@ -20,7 +20,7 @@ def locked_bid(actor, job_id, bid_id, role, version_id):
         raise PermissionDenied("This action belongs to the other negotiation participant.")
     if job.status != Job.Status.OPEN or bid.status != Bid.Status.PENDING:
         raise MarketplaceConflict("Negotiation requires an open job and a pending bid.")
-    if (bid.current_version_id != version_id or not bid.current_version
+    if (not bid.current_version or bid.current_version.public_id != version_id
             or bid.current_version.bid_id != bid.pk):
         raise MarketplaceConflict("Review the current proposal version.")
     return bid
@@ -28,7 +28,10 @@ def locked_bid(actor, job_id, bid_id, role, version_id):
 
 def latest_round(bid, round_id, state):
     negotiation = bid.negotiations.order_by("-pk").first()
-    if not negotiation or negotiation.pk != round_id or negotiation.state != state:
+    if not negotiation or negotiation.public_id != round_id:
+        get_object_or_404(bid.negotiations.only("pk"), public_id=round_id)
+        raise MarketplaceConflict("This negotiation has changed. Refresh its history.")
+    if negotiation.state != state:
         raise MarketplaceConflict("This negotiation has changed. Refresh its history.")
     return negotiation
 
@@ -37,7 +40,7 @@ def latest_round(bid, round_id, state):
 def request_conditions(actor, job_id, bid_id, proposal_version_id, comment, previous_round_id=None):
     bid = locked_bid(actor, job_id, bid_id, "CLIENT", proposal_version_id)
     previous = bid.negotiations.order_by("-pk").first()
-    if previous_round_id != (previous.pk if previous else None) or (previous and previous.state in NegotiationRequest.unresolved):
+    if previous_round_id != (previous.public_id if previous else None) or (previous and previous.state in NegotiationRequest.unresolved):
         raise MarketplaceConflict("Review the latest round before opening another request.")
     return bid.negotiations.create(target_version=bid.current_version, client_comment=comment)
 

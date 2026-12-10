@@ -18,6 +18,8 @@ import {
   StatusBadge,
 } from "../components/ui";
 
+const publicId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 export default function JobDetail() {
   const { id } = useParams();
   const { user } = useContext(AuthContext);
@@ -25,12 +27,18 @@ export default function JobDetail() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [search] = useSearchParams();
-  const [panel, setPanel] = useState(() => /^\d+$/.test(search.get("proposal")) ? search.get("proposal") : null);
+  const [panel, setPanel] = useState(() => publicId.test(search.get("proposal")) ? search.get("proposal") : null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const client = user?.role === "CLIENT";
   const owner = client && String(job?.client_id) === String(user?.id);
   useEffect(() => {
+    setJob(null);
+    setError("");
+    if (!publicId.test(id)) {
+      setError("This project link is invalid.");
+      return;
+    }
     const controller = new AbortController();
     api
       .get(`/jobs/${id}/`, { signal: controller.signal })

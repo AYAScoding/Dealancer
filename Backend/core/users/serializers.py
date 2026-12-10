@@ -66,6 +66,8 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
         fields = ["first_name", "last_name", "email", "role", "password", "confirm_password"]
+        # The database enforces uniqueness without disclosing registered email addresses.
+        extra_kwargs = {"email": {"validators": []}}
 
     def validate(self, attrs):
         if attrs["password"] != attrs.pop("confirm_password"):

@@ -46,3 +46,11 @@ Migrations 0006–0008 expand the schema, import one baseline per existing bid, ve
 `jobs/negotiations.py` acquires the shared job lock before validating a participant, round, and proposal snapshot. Counteroffers use the existing proposal publisher. The round and snapshot commit together. Responses and client reviews use explicit transitions independently of bid status. The latest round ID distinguishes two agreements even if both reference the same proposal version.
 
 Migration 0009 adds negotiation storage without backfilling existing bids. PostgreSQL enforces one unresolved round per bid and protects request evidence, recorded responses, and terminal rows against editing or deletion. The admin provides inspection access. The marketplace audit checks round/version ownership, response and state consistency, unresolved rounds on closed or stale proposals, and agreement eligibility for negotiated hires.
+
+## Public marketplace identifiers
+
+Migration 0010 adds a unique UUID v4 column to each of the six marketplace tables. A PostgreSQL default supplies a separate UUID for each existing row as the column is added. This preserves timestamps, foreign keys and published history without disabling the immutability triggers. The database prevents later changes to the identifier.
+
+The API keeps the existing resource paths and field names, including ID, job, proposal_version_id and negotiation_id. Clients must treat business identifiers as UUID strings. Nested milestones also expose an ID. Their display order comes from position. Views look up resources within the caller's permitted queryset. The hiring and negotiation services retain the internal job key for locking and compare the submitted public references with the eligible records under that lock. The audit uses public IDs in operator-facing findings.
+
+Upgrade the database, backend and frontend together. Old numeric bookmarks and cached resource references expire at cutover. Users can retrieve new links from their dashboard. Reversing 0010 removes issued public IDs, so restore a backup if published links must survive rollback. The access policy and rules for future entities are in [Security](SECURITY.md).

@@ -19,7 +19,7 @@ class SkillCategoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = SkillCategory.objects.all()
     serializer_class = SkillCategorySerializer
 
-router = DefaultRouter()
+router = DefaultRouter(use_regex_path=False)
 router.register("categories", CategoryViewSet, basename="category")
 router.register("jobs", JobViewSet, basename="job")
 router.register("bids", BidViewSet, basename="bid")

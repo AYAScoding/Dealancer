@@ -1,4 +1,5 @@
 # jobs/serializers.py
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from .models import Job, Bid, Contract, ProposalVersion, NegotiationRequest
 from .proposals import publish_terms
@@ -12,7 +13,28 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = ["id", "name"]
 
 
+class PublicUUIDField(serializers.UUIDField):
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        if not isinstance(data, str) or value.version != 4:
+            self.fail("invalid", value=data)
+        return value
+
+
+class OpenJobField(PublicUUIDField):
+    def to_internal_value(self, data):
+        public_id = super().to_internal_value(data)
+        try:
+            return Job.objects.get(public_id=public_id, status=Job.Status.OPEN)
+        except Job.DoesNotExist:
+            raise serializers.ValidationError("Select an available open job.")
+
+    def to_representation(self, value):
+        return str(value.public_id)
+
+
 class MilestoneSerializer(serializers.Serializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
     position = serializers.IntegerField(read_only=True)
     scope = serializers.CharField()
     due_day = serializers.IntegerField(min_value=1, max_value=2147483647)
@@ -20,8 +42,10 @@ class MilestoneSerializer(serializers.Serializer):
 
 
 class BidSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
+    job = OpenJobField()
     milestones = MilestoneSerializer(many=True, required=False, allow_empty=False)
-    proposal_version_id = serializers.IntegerField(source="current_version_id", read_only=True)
+    proposal_version_id = serializers.UUIDField(source="current_version.public_id", read_only=True)
     freelancer = serializers.StringRelatedField(read_only=True)
     freelancer_id = serializers.PrimaryKeyRelatedField(source="freelancer", read_only=True)
     job_title = serializers.CharField(source="job.title", read_only=True)
@@ -79,8 +103,16 @@ class BidSerializer(serializers.ModelSerializer):
         return data
 
 
+class BidRevisionSerializer(BidSerializer):
+    proposal_version_id = PublicUUIDField(
+        source="current_version.public_id", required=False,
+        help_text="Version being revised. Required after negotiation begins.",
+    )
+
+
 class JobListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for list views — avoids N+1 on bids."""
+    id = serializers.UUIDField(source="public_id", read_only=True)
     categories = SkillCategorySerializer(many=True, read_only=True)
     bid_count = serializers.IntegerField(read_only=True)  # annotated in viewset
     client_id = serializers.PrimaryKeyRelatedField(source='client', read_only=True)
@@ -96,6 +128,7 @@ class JobListSerializer(serializers.ModelSerializer):
 
 class JobDetailSerializer(serializers.ModelSerializer):
     """Full serializer for retrieve — includes bids (clients see all, freelancers see own)."""
+    id = serializers.UUIDField(source="public_id", read_only=True)
     categories = SkillCategorySerializer(many=True, read_only=True)
     category_ids = serializers.PrimaryKeyRelatedField(
         queryset=SkillCategory.objects.all(),
@@ -128,6 +161,7 @@ class JobDetailSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["client", "status", "created_at", "updated_at"]
 
+    @extend_schema_field(BidSerializer(many=True))
     def get_bids(self, obj):
         request = self.context["request"]
         user = request.user
@@ -215,6 +249,10 @@ class JobDetailSerializer(serializers.ModelSerializer):
 
 
 class ContractSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
+    job = serializers.UUIDField(source="job.public_id", read_only=True)
+    accepted_bid = serializers.UUIDField(source="accepted_bid.public_id", read_only=True)
+    hired_version = serializers.UUIDField(source="hired_version.public_id", read_only=True)
     milestones = MilestoneSerializer(source="hired_version.milestones", many=True, read_only=True)
     client = serializers.StringRelatedField(read_only=True)
     client_id = serializers.PrimaryKeyRelatedField(source="client", read_only=True)
@@ -235,6 +273,7 @@ class ContractSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 class SnapshotSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
     milestones = MilestoneSerializer(many=True, read_only=True)
 
     class Meta:
@@ -244,6 +283,8 @@ class SnapshotSerializer(serializers.ModelSerializer):
 
 
 class NegotiationSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
+    bid = serializers.UUIDField(source="bid.public_id", read_only=True)
     target_version = SnapshotSerializer(read_only=True)
     response_version = SnapshotSerializer(read_only=True)
 
@@ -255,8 +296,8 @@ class NegotiationSerializer(serializers.ModelSerializer):
 
 
 class HireRequestSerializer(serializers.Serializer):
-    proposal_version_id = serializers.IntegerField(min_value=1, required=False)
-    negotiation_id = serializers.IntegerField(min_value=1, required=False)
+    proposal_version_id = PublicUUIDField(required=False)
+    negotiation_id = PublicUUIDField(required=False)
 
 
 class NegotiationHistoryPageSerializer(serializers.Serializer):
@@ -276,8 +317,8 @@ class NegotiationInputSerializer(serializers.Serializer):
 
 
 class ConditionalRequestSerializer(NegotiationInputSerializer):
-    proposal_version_id = serializers.IntegerField(min_value=1)
-    previous_round_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    proposal_version_id = PublicUUIDField()
+    previous_round_id = PublicUUIDField(required=False, allow_null=True)
     comment = serializers.CharField(max_length=4000)
 
 
@@ -289,7 +330,7 @@ class CounterTermsSerializer(NegotiationInputSerializer):
 
 
 class FreelancerResponseSerializer(NegotiationInputSerializer):
-    proposal_version_id = serializers.IntegerField(min_value=1)
+    proposal_version_id = PublicUUIDField()
     decision = serializers.ChoiceField(choices=NegotiationRequest.Response.choices)
     comment = serializers.CharField(max_length=4000, required=False, allow_blank=True)
     terms = CounterTermsSerializer(required=False)
@@ -301,7 +342,7 @@ class FreelancerResponseSerializer(NegotiationInputSerializer):
 
 
 class CounterReviewSerializer(NegotiationInputSerializer):
-    proposal_version_id = serializers.IntegerField(min_value=1)
+    proposal_version_id = PublicUUIDField()
     decision = serializers.ChoiceField(choices=["AGREE", "DECLINE", "REQUEST_CHANGES"])
     comment = serializers.CharField(max_length=4000, required=False)
 

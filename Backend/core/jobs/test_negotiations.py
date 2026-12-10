@@ -16,16 +16,16 @@ from .tests import MarketplaceFixtures
 class NegotiationFlow(MarketplaceFixtures):
     def post(self, actor, bid, path, **data):
         self.api.force_authenticate(actor)
-        return self.api.post(f"/api/bids/{bid.pk}/{path}/", data, format="json")
+        return self.api.post(f"/api/bids/{bid.public_id}/{path}/", data, format="json")
 
     def start(self, bid=None, **extra):
         bid = bid or self.bid
-        return self.post(self.owner, bid, "negotiations", proposal_version_id=bid.current_version_id,
+        return self.post(self.owner, bid, "negotiations", proposal_version_id=str(bid.current_version.public_id),
                          comment="Review delivery plan", **extra)
 
     def respond(self, rid, decision, **extra):
         return self.post(self.first, self.bid, f"negotiations/{rid}/respond",
-                         proposal_version_id=self.bid.current_version_id, decision=decision, **extra)
+                         proposal_version_id=str(self.bid.current_version.public_id), decision=decision, **extra)
 
     def review(self, rid, version, decision, **extra):
         return self.post(self.owner, self.bid, f"negotiations/{rid}/review",
@@ -50,16 +50,16 @@ class NegotiationTests(NegotiationFlow, TestCase):
         self.assertEqual(self.job.status, "OPEN")
         self.assertEqual(self.job.bids.filter(status="PENDING").count(), 2)
         self.assertFalse(Contract.objects.exists())
-        for data in [{}, {"negotiation_id": other, "proposal_version_id": self.bid.current_version_id},
-                     {"proposal_version_id": self.bid.current_version_id}]:
+        for data in [{}, {"negotiation_id": other, "proposal_version_id": str(self.bid.current_version.public_id)},
+                     {"proposal_version_id": str(self.bid.current_version.public_id)}]:
             self.assertEqual(self.post(self.owner, self.bid, "accept", **data).status_code, 409)
         self.assertEqual(self.post(self.owner, self.bid, "accept", negotiation_id=first,
-                                   proposal_version_id=self.bid.current_version_id).status_code, 200)
+                                   proposal_version_id=str(self.bid.current_version.public_id)).status_code, 200)
         self.assert_hired(self.bid)
-        self.assertEqual(NegotiationRequest.objects.get(pk=other).state, "CLOSED")
+        self.assertEqual(NegotiationRequest.objects.get(public_id=other).state, "CLOSED")
 
     def test_counter_followup_and_stale_agreement(self):
-        original = self.bid.current_version_id
+        original = str(self.bid.current_version.public_id)
         round1 = self.start().data["id"]
         counter = self.respond(round1, "COUNTER", terms=self.terms())
         self.assertEqual(counter.status_code, 200, counter.data)
@@ -74,7 +74,7 @@ class NegotiationTests(NegotiationFlow, TestCase):
         self.assertEqual(self.respond(round3, "DECLINE").status_code, 200)
         self.assertEqual(self.post(self.owner, self.bid, "accept", negotiation_id=round2,
                                    proposal_version_id=version).status_code, 409)
-        result = self.api.get(f"/api/bids/{self.bid.pk}/negotiations/").data
+        result = self.api.get(f"/api/bids/{self.bid.public_id}/negotiations/").data
         self.assertEqual([r["state"] for r in result["results"]], ["DECLINED", "AGREED", "SUPERSEDED"])
         self.assertEqual(result["results"][-1]["target_version"]["id"], original)
         self.assertEqual(result["results"][-1]["response_version"]["milestones"][0]["due_day"], 4)
@@ -82,10 +82,10 @@ class NegotiationTests(NegotiationFlow, TestCase):
     def test_counter_review_and_generic_edit(self):
         first = self.start().data["id"]
         self.api.force_authenticate(self.first)
-        self.assertEqual(self.api.patch(f"/api/bids/{self.bid.pk}/", {"cover_letter": "New"}).status_code, 409)
+        self.assertEqual(self.api.patch(f"/api/bids/{self.bid.public_id}/", {"cover_letter": "New"}).status_code, 409)
         version = self.respond(first, "COUNTER", terms=self.terms()).data["response_version"]["id"]
         with self.assertRaises(IntegrityError), transaction.atomic():
-            self.bid.negotiations.filter(pk=first).update(response_comment="replacement")
+            self.bid.negotiations.filter(public_id=first).update(response_comment="replacement")
         self.assertEqual(self.review(first, version, "DECLINE").data["state"], "DECLINED")
         self.bid.refresh_from_db()
         second = self.start(previous_round_id=first).data["id"]
@@ -93,14 +93,14 @@ class NegotiationTests(NegotiationFlow, TestCase):
         self.assertEqual(self.review(second, version, "AGREE").data["state"], "AGREED")
         self.assertEqual(self.review(second, version, "DECLINE").status_code, 409)
         self.assertEqual(self.post(self.owner, self.bid, "accept", negotiation_id=second, proposal_version_id=version).status_code, 200)
-        self.assertEqual(Contract.objects.get().hired_version_id, version)
+        self.assertEqual(str(Contract.objects.get().hired_version.public_id), version)
         audit = StringIO()
         call_command("audit_marketplace", stdout=audit)
         self.assertIn("Findings: 0", audit.getvalue())
 
     def test_authorization_and_retention(self):
         rid = self.start().data["id"]
-        path = f"/api/bids/{self.bid.pk}/negotiations/"
+        path = f"/api/bids/{self.bid.public_id}/negotiations/"
         inspector = admin.site._registry[NegotiationRequest]
         self.assertFalse(inspector.has_change_permission(None))
         self.assertFalse(inspector.has_delete_permission(None))
@@ -108,25 +108,25 @@ class NegotiationTests(NegotiationFlow, TestCase):
         for actor, expected in [(None, 401), (self.second, 404), (self.account("other", "CLIENT"), 404)]:
             self.api.force_authenticate(actor)
             self.assertEqual(self.api.get(path).status_code, expected)
-        self.assertEqual(self.post(self.first, self.bid, "negotiations", proposal_version_id=self.bid.current_version_id,
+        self.assertEqual(self.post(self.first, self.bid, "negotiations", proposal_version_id=str(self.bid.current_version.public_id),
                                    comment="test").status_code, 403)
         self.assertEqual(self.post(self.owner, self.bid, f"negotiations/{rid}/respond", decision="ACCEPT",
-                                   proposal_version_id=self.bid.current_version_id).status_code, 403)
+                                   proposal_version_id=str(self.bid.current_version.public_id)).status_code, 403)
         self.api.force_authenticate(self.first)
         self.assertEqual(self.api.get(path).status_code, 200)
         self.assertEqual(self.respond(rid, "ACCEPT", terms=self.terms()).status_code, 400)
-        self.assertEqual(self.api.delete(f"/api/bids/{self.bid.pk}/").status_code, 409)
-        self.assertEqual(self.api.patch(f"/api/bids/{self.bid.pk}/withdraw/").status_code, 200)
+        self.assertEqual(self.api.delete(f"/api/bids/{self.bid.public_id}/").status_code, 409)
+        self.assertEqual(self.api.patch(f"/api/bids/{self.bid.public_id}/withdraw/").status_code, 200)
         self.assertEqual(self.api.get(path).data["results"][0]["state"], "CLOSED")
 
     def test_new_snapshot_invalidates_agreement(self):
-        stale_id = self.bid.current_version_id
-        response = self.post(self.owner, self.bid, "negotiations", proposal_version_id=self.rival.current_version_id,
+        stale_id = str(self.bid.current_version.public_id)
+        response = self.post(self.owner, self.bid, "negotiations", proposal_version_id=str(self.rival.current_version.public_id),
                              comment="Different bid")
         self.assertEqual(response.status_code, 409)
         rid = self.start().data["id"]
         self.assertEqual(self.respond(rid, "ACCEPT").status_code, 200)
-        url = f"/api/bids/{self.bid.pk}/"
+        url = f"/api/bids/{self.bid.public_id}/"
         self.assertEqual(self.api.patch(url, {"estimated_days": 5}).status_code, 409)
         edit = self.api.patch(url, {"estimated_days": 5, "proposal_version_id": stale_id})
         self.assertEqual(edit.status_code, 200)
@@ -150,12 +150,12 @@ class NegotiationTests(NegotiationFlow, TestCase):
         rid = self.start().data["id"]
         self.respond(rid, "COUNTER", terms=self.terms(), comment="New terms")
         self.api.force_authenticate(self.owner)
-        self.assertEqual(self.api.delete(f"/api/jobs/{self.job.pk}/").status_code, 409)
-        self.assertEqual(self.api.patch(f"/api/jobs/{self.job.pk}/update_status/", {"status":"CANCELLED"}).status_code, 200)
-        row = NegotiationRequest.objects.get(pk=rid)
+        self.assertEqual(self.api.delete(f"/api/jobs/{self.job.public_id}/").status_code, 409)
+        self.assertEqual(self.api.patch(f"/api/jobs/{self.job.public_id}/update_status/", {"status":"CANCELLED"}).status_code, 200)
+        row = NegotiationRequest.objects.get(public_id=rid)
         self.assertEqual((row.state, row.response_comment), ("CLOSED", "New terms"))
-        for action in (lambda: NegotiationRequest.objects.filter(pk=rid).update(client_comment="edit"),
-                       lambda: NegotiationRequest.objects.filter(pk=rid).delete()):
+        for action in (lambda: NegotiationRequest.objects.filter(public_id=rid).update(client_comment="edit"),
+                       lambda: NegotiationRequest.objects.filter(public_id=rid).delete()):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 action()
 
@@ -169,13 +169,13 @@ class NegotiationTests(NegotiationFlow, TestCase):
         with patch.object(Contract.objects, "create", side_effect=IntegrityError("test")):
             with self.assertRaises(IntegrityError):
                 self.post(self.owner, self.rival, "accept")
-        self.assertEqual(NegotiationRequest.objects.get(pk=rid).state, "AWAITING_FREELANCER")
+        self.assertEqual(NegotiationRequest.objects.get(public_id=rid).state, "AWAITING_FREELANCER")
 
     def test_unique_open_round_and_audit(self):
         rid = self.start().data["id"]
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.bid.negotiations.create(target_version=self.bid.current_version, client_comment="duplicate")
-        self.bid.negotiations.filter(pk=rid).update(response="COUNTER")
+        self.bid.negotiations.filter(public_id=rid).update(response="COUNTER")
         output = StringIO()
         call_command("audit_marketplace", stdout=output)
         self.assertIn("inconsistent response evidence", output.getvalue())
@@ -201,7 +201,7 @@ class ConcurrentNegotiationTests(NegotiationFlow, TransactionTestCase):
                     cursor.execute("SELECT pg_backend_pid()")
                     pid = cursor.fetchone()[0]
                 with connection.execute_wrapper(wait_for_lock):
-                    response = api.post(f"/api/bids/{self.bid.pk}/{path}/", data, format="json")
+                    response = api.post(f"/api/bids/{self.bid.public_id}/{path}/", data, format="json")
                 return response.status_code, pid
             finally:
                 connections.close_all()
@@ -213,7 +213,7 @@ class ConcurrentNegotiationTests(NegotiationFlow, TransactionTestCase):
         return codes
 
     def test_negotiation_versus_hiring(self):
-        version = self.bid.current_version_id
+        version = str(self.bid.current_version.public_id)
         codes = self.race([(self.owner, "negotiations", {"proposal_version_id":version,"comment":"Discuss"}),
                            (self.owner, "accept", {"proposal_version_id":version})])
         self.assertIn(codes, [(201,409),(409,200)])
@@ -226,7 +226,7 @@ class ConcurrentNegotiationTests(NegotiationFlow, TransactionTestCase):
 
     def test_concurrent_responses(self):
         path = f"negotiations/{self.start().data['id']}/respond"
-        actions = [(self.first,path,{"decision":decision,"proposal_version_id":self.bid.current_version_id})
+        actions = [(self.first,path,{"decision":decision,"proposal_version_id":str(self.bid.current_version.public_id)})
                    for decision in ("ACCEPT","DECLINE")]
         self.assertCountEqual(self.race(actions), [200,409])
         self.assertIn(self.bid.negotiations.get().state, ["AGREED","DECLINED"])

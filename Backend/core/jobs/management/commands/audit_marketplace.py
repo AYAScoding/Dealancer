@@ -13,9 +13,9 @@ class Command(BaseCommand):
         # A left join includes jobs without bids or contracts. PostgreSQL gives
         # this single SELECT one consistent snapshot even while hiring continues.
         rows = Job.objects.order_by("pk", "bids__pk", "-bids__negotiations__pk").values_list(
-            "pk", "status", "client_id", "client__role",
+            "pk", "public_id", "bids__public_id", "contract__public_id", "status", "client_id", "client__role",
             "bids__pk", "bids__status", "bids__current_version__estimated_days", "bids__current_version__bid_id", "bids__freelancer__role",
-            "bids__current_version_id", "bids__negotiations__pk", "bids__negotiations__state",
+            "bids__current_version_id", "bids__negotiations__public_id", "bids__negotiations__state",
             "bids__negotiations__target_version_id", "bids__negotiations__target_version__bid_id",
             "bids__negotiations__response_version_id", "bids__negotiations__response_version__bid_id",
             "bids__negotiations__response", "bids__negotiations__responded_at", "contract__hired_version_id",
@@ -47,7 +47,7 @@ class Command(BaseCommand):
             for row in group:
                 if row.bids__pk is None:
                     continue
-                round_id = row.bids__negotiations__pk
+                round_id = row.bids__negotiations__public_id
                 if round_id:
                     state = row.bids__negotiations__state
                     target = row.bids__negotiations__target_version_id
@@ -76,27 +76,27 @@ class Command(BaseCommand):
                 if row.bids__status == Bid.Status.ACCEPTED:
                     accepted += 1
                     if row.bids__pk != row.contract__accepted_bid_id:
-                        report("bid", row.bids__pk, "accepted bid has no matching contract")
+                        report("bid", row.bids__public_id, "accepted bid has no matching contract")
                 if row.bids__status not in Bid.Status.values:
-                    report("bid", row.bids__pk, "unknown bid status")
+                    report("bid", row.bids__public_id, "unknown bid status")
                 if row.bids__freelancer__role != "FREELANCER":
-                    report("bid", row.bids__pk, "bid owner has incorrect role")
+                    report("bid", row.bids__public_id, "bid owner has incorrect role")
                 if row.bids__current_version__bid_id != row.bids__pk:
-                    report("bid", row.bids__pk, "missing or mismatched current proposal")
+                    report("bid", row.bids__public_id, "missing or mismatched current proposal")
                 elif row.bids__current_version__estimated_days < 1:
-                    report("bid", row.bids__pk, "nonpositive proposal duration")
+                    report("bid", row.bids__public_id, "nonpositive proposal duration")
                 if row.contract__pk and row.bids__status == Bid.Status.PENDING:
-                    report("bid", row.bids__pk, "pending bid on hired job")
+                    report("bid", row.bids__public_id, "pending bid on hired job")
             if accepted > 1:
-                report("job", job_id, "multiple accepted bids")
+                report("job", row.public_id, "multiple accepted bids")
             if row.client__role != "CLIENT":
-                report("job", job_id, "job owner has incorrect role")
+                report("job", row.public_id, "job owner has incorrect role")
             if row.status not in Job.Status.values:
-                report("job", job_id, "unknown job status")
-            contract = row.contract__pk
+                report("job", row.public_id, "unknown job status")
+            contract = row.contract__public_id
             if contract is None:
                 if accepted or row.status in (Job.Status.IN_PROGRESS, Job.Status.COMPLETED):
-                    report("job", job_id, "missing contract")
+                    report("job", row.public_id, "missing contract")
                 continue
             if expected.get(row.contract__status) != row.status:
                 report("contract", contract, "job and contract statuses disagree")
