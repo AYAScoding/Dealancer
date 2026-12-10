@@ -2,19 +2,26 @@
 from rest_framework import viewsets, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.pagination import PageNumberPagination
+from drf_spectacular.utils import extend_schema
+from . import negotiations
 from django.db.models import Count
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from .models import Job, Bid, Contract
+from .models import Job, Bid, Contract, NegotiationRequest
 from users.models import SkillCategory
-from .serializers import JobListSerializer, JobDetailSerializer, BidSerializer, CategorySerializer, ContractSerializer
+from .serializers import (
+    BidSerializer, CategorySerializer, ConditionalRequestSerializer, ContractSerializer, CounterReviewSerializer,
+    FreelancerResponseSerializer, HireRequestSerializer, JobDetailSerializer, JobListSerializer,
+    NegotiationHistoryPageSerializer, NegotiationSerializer,
+)
 from .permissions import IsClientOrReadOnly, IsJobOwner, IsFreelancerBidOwner
 from .filters import JobFilter
 from users.permissions import IsProfileComplete, IsFreelancer
-from .services import MarketplaceConflict, accept_bid, lock_job, transition_job
+from .services import close_negotiations, MarketplaceConflict, accept_bid, lock_job, transition_job
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -90,7 +97,7 @@ class BidViewSet(viewsets.ModelViewSet):
         if self.action == "create":
             # Only freelancers can create bids
             return [permissions.IsAuthenticated(), IsProfileComplete(), IsFreelancer()]
-        if self.action == "accept":
+        if self.action in ("accept", "negotiation_history", "respond", "review"):
             return [permissions.IsAuthenticated(), IsProfileComplete()]
         return [permissions.IsAuthenticated(), IsFreelancerBidOwner(), IsProfileComplete()]
 
@@ -117,9 +124,13 @@ class BidViewSet(viewsets.ModelViewSet):
             job = lock_job(bid.job_id)
             bid = get_object_or_404(Bid, pk=bid.pk, job=job)
             self.check_object_permissions(self.request, bid)
-            if self.action == "partial_update" and "proposal_version_id" in self.request.data:
-                if str(self.request.data["proposal_version_id"]) != str(bid.current_version_id):
-                    raise MarketplaceConflict("The proposal has changed. Review the current version.")
+            if self.action == "partial_update":
+                latest = bid.negotiations.order_by("-pk").first()
+                if latest and latest.state in NegotiationRequest.unresolved:
+                    raise MarketplaceConflict("Use the negotiation response to change unresolved terms.")
+                if latest or "proposal_version_id" in self.request.data:
+                    if str(self.request.data.get("proposal_version_id")) != str(bid.current_version_id):
+                        raise MarketplaceConflict("The proposal has changed. Review the current version.")
             if bid.status != Bid.Status.PENDING:
                 raise MarketplaceConflict("Only pending bids can be changed.")
         return bid
@@ -137,14 +148,52 @@ class BidViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def withdraw(self, request, pk=None):
         bid = self.get_object()
+        close_negotiations(bid.negotiations)
         bid.status = Bid.Status.WITHDRAWN
         bid.save(update_fields=["status", "updated_at"])
         return Response(self.get_serializer(bid).data)
 
+    @extend_schema(methods=["GET"], responses=NegotiationHistoryPageSerializer)
+    @extend_schema(methods=["POST"], request=ConditionalRequestSerializer, responses={201: NegotiationSerializer})
+    @action(detail=True, methods=["get", "post"], url_path="negotiations")
+    def negotiation_history(self, request, pk=None):
+        bid = self.get_object()
+        if request.method == "POST":
+            data = ConditionalRequestSerializer(data=request.data)
+            data.is_valid(raise_exception=True)
+            result = negotiations.request_conditions(request.user, bid.job_id, bid.pk, **data.validated_data)
+            return Response(NegotiationSerializer(result).data, status=201)
+        rows = bid.negotiations.select_related("target_version", "response_version").prefetch_related(
+            "target_version__milestones", "response_version__milestones"
+        ).order_by("-pk")
+        paginator = PageNumberPagination()
+        paginator.page_size = 20
+        page = paginator.paginate_queryset(rows, request)
+        return paginator.get_paginated_response(NegotiationSerializer(page, many=True).data)
+
+    @extend_schema(request=FreelancerResponseSerializer, responses=NegotiationSerializer)
+    @action(detail=True, methods=["post"], url_path=r"negotiations/(?P<round_id>[0-9]+)/respond")
+    def respond(self, request, pk=None, round_id=None):
+        bid = self.get_object()
+        data = FreelancerResponseSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        result = negotiations.respond(request.user, bid.job_id, bid.pk, int(round_id), **data.validated_data)
+        return Response(NegotiationSerializer(result).data)
+
+    @extend_schema(request=CounterReviewSerializer, responses=NegotiationSerializer)
+    @action(detail=True, methods=["post"], url_path=r"negotiations/(?P<round_id>[0-9]+)/review")
+    def review(self, request, pk=None, round_id=None):
+        bid = self.get_object()
+        data = CounterReviewSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        result = negotiations.review_counter(request.user, bid.job_id, bid.pk, int(round_id), **data.validated_data)
+        return Response(NegotiationSerializer(result).data)
+
+    @extend_schema(request=HireRequestSerializer, responses=BidSerializer)
     @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
         bid = self.get_object()
-        accepted = accept_bid(request.user, bid.job_id, bid.pk, request.data.get("proposal_version_id"))
+        accepted = accept_bid(request.user, bid.job_id, bid.pk, request.data.get("proposal_version_id"), request.data.get("negotiation_id"))
         return Response(self.get_serializer(accepted).data)
 
 

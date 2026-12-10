@@ -24,8 +24,24 @@ These are intended invariants for future changes, not claims that all legacy cod
 - A published version contains the cover letter, decimal proposal amount, positive estimated duration and budget type. Each milestone has a scope and a cumulative due day from contract start. Positions follow input order. Due days may coincide, never decrease, and end on the final proposal day.
 - Fixed-price milestone amounts sum exactly to the proposed amount. Hourly milestones have no price and the existing hourly proposal amount retains its meaning. A job with proposals keeps its budget type.
 - Submit `milestones` as a list of objects with `scope`, `due_day` and (for fixed price) `amount`. Omitting the list on creation generates one milestone. An edit publishes a new snapshot. A flat edit to a single milestone adjusts its amount and final day; multi-milestone edits preserve the plan unless a replacement list is supplied. Incompatible totals or deadlines are rejected.
-- Bid responses include flat terms, `proposal_version_id` and ordered milestones. A PATCH may send the reviewed version ID to detect stale edits. Direct hire accepts that ID and returns a conflict if it is stale. An empty-body hire remains valid for an unrevised bid. Contract responses expose `hired_version` and contractual terms from that snapshot.
+- Bid responses include flat terms, `proposal_version_id` and ordered milestones. A PATCH may send the reviewed version ID to detect stale edits. Direct hire accepts that ID and returns a conflict if it is stale. An empty-body hire remains valid for an unrevised bid with no negotiation history. Contract responses expose `hired_version` and contractual terms from that snapshot.
 - Withdraw a published proposal or cancel its job to retain history. Hard deletion of a bid or a job containing proposals is blocked. These proposed milestones describe terms only; the versioning foundation introduces no execution or negotiation states.
+
+## Proposal negotiation
+
+Only the job owner and the bidding freelancer can read a bid's negotiation history. Mutations require an open job, pending bid, the authorized role, and the expected current proposal version. Each request targets an immutable snapshot. Comments record discussion. Accepting a request means agreement to its existing structured terms. To change scope, money, deadlines or milestones, the freelancer must counter with a complete revised proposal.
+
+| Endpoint under `/api/bids/{bid_id}/` | Action |
+| --- | --- |
+| `GET negotiations/` | Participant history, newest first, 20 per page. Returns the target and counter snapshots with ordered milestones. |
+| `POST negotiations/` | Client opens a round with `proposal_version_id` and `comment`. After the first round, include the latest resolved `previous_round_id`. |
+| `POST negotiations/{round_id}/respond/` | Freelancer sends `proposal_version_id`, `decision` (ACCEPT, DECLINE, COUNTER), and an optional comment. COUNTER requires `terms` with cover_letter, proposed_amount, estimated_days, and milestones. |
+| `POST negotiations/{round_id}/review/` | Client sends the counter's version ID as `proposal_version_id` and `decision` (AGREE, DECLINE, REQUEST_CHANGES). REQUEST_CHANGES requires a new comment and returns the new round. |
+| `POST accept/` | With negotiation history, the client must identify the latest AGREED round as `negotiation_id` and its exact current `proposal_version_id`. |
+
+A bid can have one round awaiting a participant at a time. Multiple bids for the same job can have open rounds or agreements. Accepting existing terms or agreeing to a counter records an agreement only. Declining closes the round and leaves the bid pending. Further changes supersede the counter and start a round on its snapshot. A newer round or proposal revision invalidates earlier hiring eligibility. Ordinary bid edits are blocked during unresolved rounds and require the current version ID after a resolved round.
+
+Explicit hiring closes unresolved competing rounds in the hiring transaction. Withdrawal and cancellation also close unresolved rounds. Completed responses and agreements stay in history. Stale state, round, or version returns HTTP 409. History remains available after withdrawal, rejection or cancellation.
 
 ## Money and product boundaries
 

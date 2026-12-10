@@ -24,6 +24,10 @@ Migrations 0006–0008 succeeded first on a separate PostgreSQL database restored 
 
 All 39 PostgreSQL backend tests passed, including upgrades from 0005, rejection of an inconsistent contract, snapshot immutability and competing hires. Django system and migration checks passed. The focused Playwright hiring test passed with mocked API responses. The existing submission form creates a single milestone; custom plans are accepted through the API. Legacy PATCH clients that omit a version ID cannot detect another edit made since they last read the proposal.
 
+### Phase 2.1B local verification (2026-12-10)
+
+Migration 0009 succeeded on a restored PostgreSQL copy and on local development. Both audits scanned 10 jobs with zero findings. No historical negotiation rounds were generated. All 50 backend tests passed. Django system and migration checks passed. The tests exercise negotiation and hiring on separate PostgreSQL connections, participant privacy, history retention, and transaction rollback. Negotiation is API-only. The existing frontend can hire unnegotiated bids; a negotiated bid requires a client that supplies the eligible round and version IDs.
+
 ## Frontend and product
 
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.

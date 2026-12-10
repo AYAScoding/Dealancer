@@ -1,6 +1,6 @@
 # jobs/serializers.py
 from rest_framework import serializers
-from .models import Job, Bid, Contract
+from .models import Job, Bid, Contract, ProposalVersion, NegotiationRequest
 from .proposals import publish_terms
 from users.models import SkillCategory, Skill
 from users.serializers import SkillCategorySerializer, SkillSerializer, validate_unique_ids
@@ -233,3 +233,79 @@ class ContractSerializer(serializers.ModelSerializer):
             "estimated_days", "amount", "status", "created_at", "updated_at",
         ]
         read_only_fields = fields
+
+class SnapshotSerializer(serializers.ModelSerializer):
+    milestones = MilestoneSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ProposalVersion
+        fields = ["id", "number", "cover_letter", "proposed_amount", "estimated_days", "budget_type", "milestones"]
+        read_only_fields = fields
+
+
+class NegotiationSerializer(serializers.ModelSerializer):
+    target_version = SnapshotSerializer(read_only=True)
+    response_version = SnapshotSerializer(read_only=True)
+
+    class Meta:
+        model = NegotiationRequest
+        fields = ["id", "bid", "state", "target_version", "client_comment", "created_at", "response",
+                  "response_comment", "response_version", "responded_at", "resolved_at"]
+        read_only_fields = fields
+
+
+class HireRequestSerializer(serializers.Serializer):
+    proposal_version_id = serializers.IntegerField(min_value=1, required=False)
+    negotiation_id = serializers.IntegerField(min_value=1, required=False)
+
+
+class NegotiationHistoryPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = NegotiationSerializer(many=True)
+
+
+class NegotiationInputSerializer(serializers.Serializer):
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unexpected = set(data.keys()) - self.fields.keys()
+            if unexpected:
+                raise serializers.ValidationError({key: "Unexpected field." for key in unexpected})
+        return super().to_internal_value(data)
+
+
+class ConditionalRequestSerializer(NegotiationInputSerializer):
+    proposal_version_id = serializers.IntegerField(min_value=1)
+    previous_round_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    comment = serializers.CharField(max_length=4000)
+
+
+class CounterTermsSerializer(NegotiationInputSerializer):
+    cover_letter = serializers.CharField()
+    proposed_amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0)
+    estimated_days = serializers.IntegerField(min_value=1, max_value=2147483647)
+    milestones = MilestoneSerializer(many=True, allow_empty=False)
+
+
+class FreelancerResponseSerializer(NegotiationInputSerializer):
+    proposal_version_id = serializers.IntegerField(min_value=1)
+    decision = serializers.ChoiceField(choices=NegotiationRequest.Response.choices)
+    comment = serializers.CharField(max_length=4000, required=False, allow_blank=True)
+    terms = CounterTermsSerializer(required=False)
+
+    def validate(self, data):
+        if ("terms" in data) != (data["decision"] == NegotiationRequest.Response.COUNTER):
+            raise serializers.ValidationError({"terms": "Only COUNTER takes terms and requires a complete proposal."})
+        return data
+
+
+class CounterReviewSerializer(NegotiationInputSerializer):
+    proposal_version_id = serializers.IntegerField(min_value=1)
+    decision = serializers.ChoiceField(choices=["AGREE", "DECLINE", "REQUEST_CHANGES"])
+    comment = serializers.CharField(max_length=4000, required=False)
+
+    def validate(self, data):
+        if ("comment" in data) != (data["decision"] == "REQUEST_CHANGES"):
+            raise serializers.ValidationError({"comment": "Supply a new request comment only for REQUEST_CHANGES."})
+        return data

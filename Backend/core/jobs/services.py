@@ -1,8 +1,9 @@
 from django.db import transaction
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
-from .models import Bid, Contract, Job
+from .models import Bid, Contract, Job, NegotiationRequest
 from .tasks import send_hiring_emails
 
 
@@ -16,8 +17,15 @@ def lock_job(job_id):
     return get_object_or_404(Job.objects.select_for_update(), pk=job_id)
 
 
+def close_negotiations(queryset):
+    """Caller holds the job lock. Resolved outcomes remain historical evidence."""
+    queryset.filter(state__in=NegotiationRequest.unresolved).update(
+        state=NegotiationRequest.State.CLOSED, resolved_at=timezone.now()
+    )
+
+
 @transaction.atomic
-def accept_bid(actor, job_id, bid_id, version_id=None):
+def accept_bid(actor, job_id, bid_id, version_id=None, negotiation_id=None):
     job = lock_job(job_id)
     if actor.role != "CLIENT" or actor.pk != job.client_id:
         raise PermissionDenied("Only the job owner can hire.")
@@ -33,6 +41,18 @@ def accept_bid(actor, job_id, bid_id, version_id=None):
     if (version_id is None and version.number != 1) or (version_id is not None and str(version_id) != str(version.pk)):
         raise MarketplaceConflict("Review the current proposal and hire its explicit proposal_version_id.")
 
+    latest = bid.negotiations.order_by("-pk").first()
+    if latest:
+        eligible_id = latest.response_version_id or latest.target_version_id
+        if (latest.state != NegotiationRequest.State.AGREED or latest.response not in ("ACCEPT", "COUNTER")
+                or (latest.response == "COUNTER") != bool(latest.response_version_id)
+                or str(latest.pk) != str(negotiation_id)
+                or eligible_id != version.pk or str(version.pk) != str(version_id)):
+            raise MarketplaceConflict("Hire requires the latest agreed negotiation and its exact proposal version.")
+    elif negotiation_id is not None:
+        raise MarketplaceConflict("This bid has no matching negotiation.")
+
+    close_negotiations(NegotiationRequest.objects.filter(bid__job=job).exclude(bid=bid))
     job.status = Job.Status.IN_PROGRESS
     job.save(update_fields=["status", "updated_at"])
     bid.status = Bid.Status.ACCEPTED
@@ -69,6 +89,8 @@ def transition_job(actor, job_id, target, *, contract_id=None):
         contract.save(update_fields=["status", "updated_at"])
         contract.job = job
 
+    if target == Job.Status.CANCELLED:
+        close_negotiations(NegotiationRequest.objects.filter(bid__job=job))
     job.status = target
     job.save(update_fields=["status", "updated_at"])
     return job, contract

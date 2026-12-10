@@ -40,3 +40,9 @@ For existing databases, rehearse schema changes on a separate local copy before 
 `Bid` identifies one application. Its current-version pointer permits joined reads of flat API fields and ordered milestones. The original term columns remain synchronized compatibility mirrors. Submission and PATCH publish complete snapshots within the job-locked transaction. PostgreSQL triggers block updates and deletes of snapshot rows and prevent appending milestones to an already published version. The contract stores a protected version reference together with its original accepted-bid link and amount.
 
 Migrations 0006–0008 expand the schema, import one baseline per existing bid, verify and pin existing contracts, then require the pin and protect history. The import timestamp records when the baseline was captured. Earlier revisions and original milestone breakdowns cannot be reconstructed. Run these migrations in a maintenance window with marketplace writers stopped or locked. Rolling back the new tables after live revisions would discard history; use a verified backup when rolling back an upgrade.
+
+### Negotiation
+
+`jobs/negotiations.py` acquires the shared job lock before validating a participant, round, and proposal snapshot. Counteroffers use the existing proposal publisher. The round and snapshot commit together. Responses and client reviews use explicit transitions independently of bid status. The latest round ID distinguishes two agreements even if both reference the same proposal version.
+
+Migration 0009 adds negotiation storage without backfilling existing bids. PostgreSQL enforces one unresolved round per bid and protects request evidence, recorded responses, and terminal rows against editing or deletion. The admin provides inspection access. The marketplace audit checks round/version ownership, response and state consistency, unresolved rounds on closed or stale proposals, and agreement eligibility for negotiated hires.

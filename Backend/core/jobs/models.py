@@ -187,3 +187,40 @@ class Contract(models.Model):
 
     def __str__(self):
         return f"Contract for {self.job}"
+
+class NegotiationRequest(models.Model):
+    class State(models.TextChoices):
+        AWAITING_FREELANCER = "AWAITING_FREELANCER"
+        AWAITING_CLIENT = "AWAITING_CLIENT"
+        AGREED = "AGREED"
+        DECLINED = "DECLINED"
+        SUPERSEDED = "SUPERSEDED"
+        CLOSED = "CLOSED"
+
+    class Response(models.TextChoices):
+        ACCEPT = "ACCEPT"
+        COUNTER = "COUNTER"
+        DECLINE = "DECLINE"
+
+    unresolved = (State.AWAITING_FREELANCER, State.AWAITING_CLIENT)
+    bid = models.ForeignKey(Bid, on_delete=models.PROTECT, related_name="negotiations")
+    target_version = models.ForeignKey(ProposalVersion, on_delete=models.PROTECT, related_name="+")
+    client_comment = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=20, choices=State, default=State.AWAITING_FREELANCER)
+    response = models.CharField(max_length=8, choices=Response, blank=True)
+    response_comment = models.TextField(blank=True)
+    response_version = models.ForeignKey(ProposalVersion, null=True, on_delete=models.PROTECT, related_name="+")
+    responded_at = models.DateTimeField(null=True)
+    resolved_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["bid"], condition=models.Q(state__in=["AWAITING_FREELANCER", "AWAITING_CLIENT"]),
+                                    name="one_unresolved_negotiation_per_bid"),
+            models.CheckConstraint(
+                condition=(models.Q(state__in=["AWAITING_FREELANCER", "AWAITING_CLIENT"], resolved_at__isnull=True)
+                           | models.Q(state__in=["AGREED", "DECLINED", "SUPERSEDED", "CLOSED"], resolved_at__isnull=False)),
+                name="negotiation_resolution_matches_state",
+            ),
+        ]
