@@ -137,17 +137,6 @@ class MarketplaceTests(MarketplaceFixtures, TestCase):
         self.assertFalse(Contract.objects.exists())
         self.assertFalse(callbacks)
 
-    def assert_transition(self, action, state, actor):
-        self.assertEqual(self.hire().status_code, 200)
-        contract = Contract.objects.get()
-        self.api.force_authenticate(actor)
-        url = f"/api/contracts/{contract.public_id}/{action}/"
-        self.assertEqual(self.api.patch(url).status_code, 200)
-        self.assertEqual(self.api.patch(url).status_code, 409)
-        contract.refresh_from_db()
-        self.assertEqual(contract.status, state)
-        self.assertEqual(contract.job.status, state)
-
     def test_manual_completion_requires_milestone_approval(self):
         self.assertEqual(self.hire().status_code, 200)
         contract = Contract.objects.get()
@@ -156,8 +145,11 @@ class MarketplaceTests(MarketplaceFixtures, TestCase):
             self.assertEqual(self.api.patch(f"/api/contracts/{contract.public_id}/complete/").status_code, 409)
         self.assert_hired(self.bid)
 
-    def test_owner_can_cancel(self):
-        self.assert_transition("cancel", Job.Status.CANCELLED, self.owner)
+    def test_owner_cannot_cancel_an_active_contract_directly(self):
+        self.assertEqual(self.hire().status_code, 200)
+        contract = Contract.objects.get()
+        self.assertEqual(self.api.patch(f"/api/contracts/{contract.public_id}/cancel/").status_code, 409)
+        self.assert_hired(self.bid)
 
     def test_job_status_route_and_permissions(self):
         url = f"/api/jobs/{self.job.public_id}/update_status/"

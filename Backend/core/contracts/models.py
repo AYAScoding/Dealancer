@@ -86,6 +86,40 @@ class SubmissionReview(PublicResource):
         ]
 
 
+class CancellationRequest(PublicResource):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        DECLINED = "DECLINED", "Declined"
+        WITHDRAWN = "WITHDRAWN", "Withdrawn"
+        OBSOLETE = "OBSOLETE", "Obsolete"
+
+    contract = models.ForeignKey("jobs.Contract", on_delete=models.PROTECT, related_name="cancellation_requests")
+    requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    reason = models.TextField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    responder = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True)
+    response_comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["contract"], condition=models.Q(status="PENDING"),
+                                    name="one_pending_cancellation"),
+            models.CheckConstraint(condition=models.Q(reason__regex=r"\S"), name="cancellation_requires_reason"),
+            models.CheckConstraint(condition=(
+                models.Q(status="PENDING", responder__isnull=True, resolved_at__isnull=True, response_comment="")
+                | (models.Q(resolved_at__gte=models.F("created_at"), resolved_at__isnull=False) & (
+                    models.Q(status__in=["WITHDRAWN", "OBSOLETE"], responder__isnull=True, response_comment="")
+                    | (models.Q(status__in=["APPROVED", "DECLINED"], responder__isnull=False)
+                       & ~models.Q(responder=models.F("requester")))
+                ))
+            ), name="valid_cancellation_resolution"),
+        ]
+
+
 class ContractActivity(PublicResource):
     class Kind(models.TextChoices):
         SUBMITTED = "SUBMITTED", "Submitted"
@@ -94,10 +128,16 @@ class ContractActivity(PublicResource):
         APPROVED = "APPROVED", "Approved"
         COMPLETED = "COMPLETED", "Completed"
         CANCELLED = "CANCELLED", "Cancelled"
+        CANCELLATION_REQUESTED = "CANCELLATION_REQUESTED", "Cancellation requested"
+        CANCELLATION_DECLINED = "CANCELLATION_DECLINED", "Cancellation declined"
+        CANCELLATION_WITHDRAWN = "CANCELLATION_WITHDRAWN", "Cancellation withdrawn"
+        CANCELLATION_OBSOLETE = "CANCELLATION_OBSOLETE", "Cancellation obsolete"
 
     contract = models.ForeignKey("jobs.Contract", on_delete=models.PROTECT, related_name="activities")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     submission = models.ForeignKey(Submission, on_delete=models.PROTECT, null=True, related_name="activities")
+    cancellation_request = models.ForeignKey(CancellationRequest, on_delete=models.PROTECT, null=True,
+                                             related_name="activities")
     kind = models.CharField(max_length=24, choices=Kind.choices)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -106,11 +146,17 @@ class ContractActivity(PublicResource):
         indexes = [models.Index(fields=["contract", "-id"], name="contract_activity_order")]
         constraints = [
             models.UniqueConstraint(fields=["submission", "kind"], name="unique_submission_event"),
-            models.UniqueConstraint(fields=["contract"], condition=models.Q(submission__isnull=True),
+            models.UniqueConstraint(fields=["cancellation_request", "kind"], name="unique_cancellation_event"),
+            models.UniqueConstraint(fields=["contract"], condition=models.Q(kind__in=["COMPLETED", "CANCELLED"]),
                                     name="one_contract_outcome"),
             models.CheckConstraint(condition=(
-                models.Q(submission__isnull=True, kind__in=["COMPLETED", "CANCELLED"])
-                | models.Q(submission__isnull=False, kind__in=[
+                # Pre-migration cancellations have no corresponding request.
+                models.Q(submission__isnull=True, cancellation_request__isnull=True, kind__in=["COMPLETED", "CANCELLED"])
+                | models.Q(submission__isnull=True, cancellation_request__isnull=False, kind__in=[
+                    "CANCELLATION_REQUESTED", "CANCELLATION_DECLINED", "CANCELLATION_WITHDRAWN",
+                    "CANCELLATION_OBSOLETE", "CANCELLED",
+                ])
+                | models.Q(submission__isnull=False, cancellation_request__isnull=True, kind__in=[
                     "SUBMITTED", "RESUBMITTED", "REVISION_REQUESTED", "APPROVED",
                 ])), name="valid_execution_event"),
         ]

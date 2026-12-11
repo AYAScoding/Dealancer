@@ -128,8 +128,14 @@ class DeliveryTests(DeliveryFixtures, TestCase):
         contract, base, paths = self.parallel_contract()
         one, two = [self.submit(path).data for path in paths]
         self.assertEqual(self.decide(one, path=paths[0]).status_code, 201)
+        pending = self.api.post(base + "cancellations/", {"reason": "Scope changed"})
+        self.assertEqual(pending.status_code, 201)
         self.api.force_authenticate(self.first)
-        self.assertEqual(self.api.patch(base + "cancel/").status_code, 200)
+        response = self.api.post(base + f"cancellations/{pending.data['id']}/respond/", {"decision": "APPROVE"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.api.get(paths[1]).data["results"][0]["id"], two["id"])
+        result = self.api.get(base + "milestones/").json()
+        self.assertEqual([item["deadline_state"] for item in result["results"]], ["CLOSED"] * 2)
         self.assertEqual(self.decide(two, path=paths[1]).status_code, 409)
         self.assertEqual(self.submit(paths[1]).status_code, 409)
         self.assertEqual(list(contract.execution_milestones.values_list("status", flat=True)),
@@ -258,9 +264,13 @@ class DeliveryTests(DeliveryFixtures, TestCase):
 
 
 class ConcurrentDeliveryTests(DeliveryFixtures, TransactionTestCase):
-    def race(self, cancel=False, submitting=False):
+    def race(self, cancel=False, submitting=False, requesting=False):
         self.assertEqual(connection.vendor, "postgresql")
-        submission = None if submitting else self.submit().json()
+        submission = None if submitting or requesting else self.submit().json()
+        if cancel:
+            pending = self.api.post(self.base + "cancellations/", {"reason": "Stop"})
+            self.assertEqual(pending.status_code, 201)
+            respond_url = self.base + f"cancellations/{pending.data['id']}/respond/"
         ready = Barrier(2, timeout=15)
 
         def compete(index):
@@ -270,15 +280,17 @@ class ConcurrentDeliveryTests(DeliveryFixtures, TransactionTestCase):
                 return execute(sql, params, many, ctx)
             try:
                 api = APIClient()
-                api.force_authenticate(self.first if submitting else self.owner)
+                api.force_authenticate(self.first if submitting or (requesting and index) else self.owner)
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT pg_backend_pid()")
                     pid, = cursor.fetchone()
                 with connection.execute_wrapper(synchronize):
                     if submitting:
                         response = api.post(self.path, {"description": "Work", "files": [upload()]}, format="multipart")
+                    elif requesting:
+                        response = api.post(self.base + "cancellations/", {"reason": "Stop"})
                     elif cancel and index:
-                        response = api.patch(self.base + "cancel/")
+                        response = api.post(respond_url, {"decision": "APPROVE"})
                     else:
                         response = api.post(self.path + submission["id"] + "/review/", {
                             "version": 1, "decision": "REQUEST_REVISION" if index else "APPROVE", "comment": "Review"})
@@ -308,3 +320,11 @@ class ConcurrentDeliveryTests(DeliveryFixtures, TransactionTestCase):
         self.assertIn(codes, [(201, 409), (409, 200)])
         self.assertEqual(self.contract.status, "COMPLETED" if codes[0] == 201 else "CANCELLED")
         self.assertEqual(SubmissionReview.objects.count(), int(codes[0] == 201))
+        self.assertEqual(self.contract.cancellation_requests.get().status,
+                         "OBSOLETE" if codes[0] == 201 else "APPROVED")
+        self.assertEqual(self.contract.job.status, self.contract.status)
+
+    def test_concurrent_cancellation_requests(self):
+        self.assertCountEqual(self.race(requesting=True), [201, 409])
+        self.assertEqual(self.contract.cancellation_requests.get().status, "PENDING")
+        self.assertEqual(self.contract.activities.get().kind, "CANCELLATION_REQUESTED")

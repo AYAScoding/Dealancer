@@ -3,7 +3,6 @@ from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
-from contracts.models import ContractMilestone
 from contracts.services import InvalidMilestonePlan, create_execution_milestones
 
 from .models import Bid, Contract, Job, NegotiationRequest
@@ -94,15 +93,9 @@ def transition_job(actor, job_id, target, *, contract_id=None):
             raise MarketplaceConflict("This transition requires an active contract and an in-progress job.")
         if target == Job.Status.COMPLETED:
             raise MarketplaceConflict("The contract completes when the client approves every milestone.")
-        contract.status = Contract.Status.CANCELLED
-        contract.save(update_fields=["status", "updated_at"])
-        contract.execution_milestones.filter(status__in=["OPEN", "SUBMITTED", "REVISION_REQUESTED"]).update(
-            status=ContractMilestone.Status.CANCELLED_WITH_CONTRACT)
-        contract.activities.create(actor=actor, kind="CANCELLED")
-        contract.job = job
+        raise MarketplaceConflict("Cancellation requires a request and the other participant's approval.")
 
-    if target == Job.Status.CANCELLED:
-        close_negotiations(NegotiationRequest.objects.filter(bid__job=job))
+    close_negotiations(NegotiationRequest.objects.filter(bid__job=job))
     job.status = target
     job.save(update_fields=["status", "updated_at"])
     return job, contract

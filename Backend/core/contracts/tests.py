@@ -79,20 +79,17 @@ class ExecutionTests(MarketplaceFixtures, TestCase):
             for path in (url, detail):
                 self.assertEqual(self.api.get(path).status_code, code)
 
-    def test_both_parent_cancellation_routes(self):
-        for route, status, expected in (("contract", "CANCELLED", "CANCELLED_WITH_CONTRACT"),
-                                        ("job", "CANCELLED", "CANCELLED_WITH_CONTRACT")):
-            contract = self.hire_plan()
-            if route == "contract":
-                self.api.force_authenticate(self.first)
-                url = f"/api/contracts/{contract.public_id}/cancel/"
-            else:
-                url = f"/api/jobs/{contract.job.public_id}/update_status/"
-            self.assertEqual(self.api.patch(url, {"status": status}).status_code, 200)
-            self.assertEqual(self.api.patch(url, {"status": status}).status_code, 409)
-            self.assertEqual(list(contract.execution_milestones.values_list("status", flat=True)), [expected] * 2)
-            result = self.api.get(f"/api/contracts/{contract.public_id}/milestones/").json()
-            self.assertEqual([item["deadline_state"] for item in result["results"]], ["CLOSED"] * 2)
+    def test_both_parent_cancellation_routes_preserve_active_work(self):
+        contract = self.hire_plan()
+        data = {"status": "CANCELLED"}
+        url = f"/api/jobs/{contract.job.public_id}/"
+        self.assertEqual(self.api.patch(url + "update_status/", data).status_code, 409)
+        self.assertEqual(self.api.patch(url, data).status_code, 200)
+        self.api.force_authenticate(self.first)
+        self.assertEqual(self.api.patch(f"/api/contracts/{contract.public_id}/cancel/").status_code, 409)
+        contract.refresh_from_db()
+        self.assertEqual((contract.status, contract.job.status), ("ACTIVE", "IN_PROGRESS"))
+        self.assertEqual(list(contract.execution_milestones.values_list("status", flat=True)), ["OPEN"] * 2)
 
     def test_invalid_stored_total_or_unrepresentable_deadline_aborts_hiring(self):
         for number, day, allocation in ((2, 1, 1), (3, 2147483647, Decimal("42.50"))):
@@ -142,7 +139,7 @@ class ExecutionTests(MarketplaceFixtures, TestCase):
 
     def test_audit_detects_incomplete_plan_and_status_drift(self):
         contract = self.hire_plan()
-        Contract.objects.filter(pk=contract.pk).update(status="CANCELLED")
+        Contract.objects.filter(pk=contract.pk).update(status="COMPLETED")
         out = StringIO()
         call_command("audit_marketplace", stdout=out)
         self.assertIn("execution milestone differs", out.getvalue())

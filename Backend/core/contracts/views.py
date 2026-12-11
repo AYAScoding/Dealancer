@@ -9,8 +9,11 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 
-from . import deliveries
-from .serializers import ActivitySerializer, ReviewInput, ReviewSerializer, SubmissionInput, SubmissionSerializer
+from . import cancellations, deliveries
+from .serializers import (
+    ActivitySerializer, CancellationInput, CancellationResponseInput, CancellationSerializer,
+    ReviewInput, ReviewSerializer, SubmissionInput, SubmissionSerializer,
+)
 from .storage import StorageUnavailable
 
 
@@ -81,5 +84,35 @@ class DeliveryActions:
     @extend_schema(responses=ActivitySerializer(many=True))
     @action(detail=True, methods=["get"], pagination_class=HistoryPagination)
     def activity(self, request, **kwargs):
-        rows = self.get_object().activities.select_related("submission__milestone")
+        rows = self.get_object().activities.select_related("submission__milestone", "cancellation_request")
         return self.get_paginated_response(ActivitySerializer(self.paginate_queryset(rows), many=True).data)
+
+
+class CancellationActions:
+    @extend_schema(methods=["GET"], responses=CancellationSerializer(many=True))
+    @extend_schema(methods=["POST"], request=CancellationInput, responses={201: CancellationSerializer})
+    @action(detail=True, methods=["get", "post"], url_path="cancellations", pagination_class=HistoryPagination)
+    def cancellation_history(self, request, **kwargs):
+        contract = self.get_object()
+        if request.method == "POST":
+            data = CancellationInput(data=request.data)
+            data.is_valid(raise_exception=True)
+            result = cancellations.request_cancellation(request.user, contract, **data.validated_data)
+            return Response(CancellationSerializer(result).data, status=201)
+        page = self.paginate_queryset(contract.cancellation_requests.all())
+        return self.get_paginated_response(CancellationSerializer(page, many=True).data)
+
+    @extend_schema(request=CancellationResponseInput, responses=CancellationSerializer)
+    @action(detail=True, methods=["post"], url_path="cancellations/<uuid:request_id>/respond")
+    def respond_cancellation(self, request, request_id, **kwargs):
+        contract = self.get_object()
+        data = CancellationResponseInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        result = cancellations.respond(request.user, contract, request_id, **data.validated_data)
+        return Response(CancellationSerializer(result).data)
+
+    @extend_schema(request=None, responses=CancellationSerializer)
+    @action(detail=True, methods=["post"], url_path="cancellations/<uuid:request_id>/withdraw")
+    def withdraw_cancellation(self, request, request_id, **kwargs):
+        result = cancellations.respond(request.user, self.get_object(), request_id, decision="WITHDRAW")
+        return Response(CancellationSerializer(result).data)

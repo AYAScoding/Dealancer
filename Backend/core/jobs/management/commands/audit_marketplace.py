@@ -17,6 +17,8 @@ class Command(BaseCommand):
             "contract__pk", function="contracts_milestone_issue", output_field=TextField(),
         ), delivery_issue=Func(
             "contract__pk", function="contracts_delivery_issue", output_field=TextField(),
+        ), cancellation_issue=Func(
+            "contract__pk", function="contracts_cancellation_issue", output_field=TextField(),
         )).order_by("pk", "bids__pk", "-bids__negotiations__pk").values_list(
             "pk", "public_id", "bids__public_id", "contract__public_id", "status", "client_id", "client__role",
             "bids__pk", "bids__status", "bids__current_version__estimated_days", "bids__current_version__bid_id", "bids__freelancer__role",
@@ -27,7 +29,8 @@ class Command(BaseCommand):
             "contract__pk", "contract__status", "contract__client_id", "contract__freelancer_id",
             "contract__amount", "contract__accepted_bid_id", "contract__accepted_bid__job_id",
             "contract__accepted_bid__status", "contract__accepted_bid__freelancer_id",
-            "contract__hired_version__proposed_amount", "contract__hired_version__bid_id", "milestone_issue", "delivery_issue", named=True,
+            "contract__hired_version__proposed_amount", "contract__hired_version__bid_id",
+            "milestone_issue", "delivery_issue", "cancellation_issue", named=True,
         ).iterator(chunk_size=1000)
         findings = 0
 
@@ -105,6 +108,8 @@ class Command(BaseCommand):
                 continue
             if row.delivery_issue:
                 report("contract", contract, row.delivery_issue)
+            if row.cancellation_issue:
+                report("contract", contract, row.cancellation_issue)
             if row.milestone_issue:
                 report("contract", contract, row.milestone_issue)
             if expected.get(row.contract__status) != row.status:

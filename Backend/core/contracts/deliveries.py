@@ -5,6 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from jobs.models import Contract, Job
 from jobs.services import MarketplaceConflict, lock_job
+from .cancellations import obsolete_pending
 from .models import ContractActivity, ContractMilestone, SubmissionAttachment, SubmissionReview
 from .storage import discard_uploads, save_uploads
 
@@ -75,5 +76,6 @@ def review(actor, parent, milestone_id, submission_id, *, version, decision, com
         contract.save(update_fields=["status", "updated_at"])
         job.status = Job.Status.COMPLETED
         job.save(update_fields=["status", "updated_at"])
+        obsolete_pending(contract, actor)
         contract.activities.create(actor=actor, kind=ContractActivity.Kind.COMPLETED)
     return result

@@ -19,7 +19,7 @@ For UI states, theme behavior, current screens and mock-based frontend coverage,
 
 - Keep React state local to components; keep shared authentication in `AuthContext`. Extract hooks/components for real duplication, not speculative frameworks.
 - In DRF, views own request/response behavior and permissions, serializers validate input, and models/migrations enforce persistence constraints. Extract small services within the owning Django app when multi-model workflows grow or are reused; do not add a generic repository layer.
-- Marketplace API writes affecting an existing job or its proposals acquire the job row lock first. Both status routes use the transition service in `jobs/services.py`. Hiring registers its email task after commit. Use ORM composition and related-object loading (`select_related`, `prefetch_related`, annotations) to avoid N+1 queries and unbounded collection loading. Coordinate pagination changes with frontend counts.
+- Marketplace API writes affecting an existing job or its proposals acquire the job row lock first. The legacy status routes use the transition service in `jobs/services.py`, which permits only cancellation of an open, unhired job. Hiring registers its email task after commit. Use ORM composition and related-object loading (`select_related`, `prefetch_related`, annotations) to avoid N+1 queries and unbounded collection loading. Coordinate pagination changes with frontend counts.
 - Preserve nested read fields and ID-array writes in serializers. Use `services/api.js`, shared UI exports, Lucide, existing theme tokens and responsive/accessibility conventions.
 - Add additive migrations only. Do not rewrite applied migration history, silently switch databases, or reset user data. Check related rows/cascades and rollback/data implications before schema changes.
 
@@ -57,7 +57,7 @@ Upgrade the database, backend and frontend together. Old numeric bookmarks and c
 
 ## Contract execution
 
-The contracts app owns execution milestones, submission versions, attachments, reviews and activity. Contract, hiring and the participant-scoped contract viewset remain in jobs. Hiring pins the proposal, creates the contract and copies every source milestone in the existing job-locked transaction. Cancellation and final approval share the same job lock as hiring. PostgreSQL enforces a unique source, a unique position per contract, immutable terms and public identity, and prevents deletion. The admin is inspection-only.
+The contracts app owns execution milestones, submission versions, attachments, reviews, cancellation requests and activity. Contract, hiring and the participant-scoped contract viewset remain in jobs. Hiring pins the proposal, creates the contract and copies every source milestone in the existing job-locked transaction. Cancellation and final approval share the same job lock as hiring. PostgreSQL enforces a unique source, a unique position per contract, immutable terms and public identity, and prevents deletion. The admin is inspection-only.
 
 Participant reads use GET /api/contracts/{contract_uuid}/milestones/ (50 per page, position order) and GET /api/contracts/{contract_uuid}/milestones/{milestone_uuid}/. The contract is resolved within the caller's queryset before the child is looked up. Each item includes its public id, contract and source_milestone UUIDs, agreed text and allocation, position, deadline, status and deadline_state. Deadline state is UPCOMING, OVERDUE, UNKNOWN or CLOSED. The existing contract response still returns the hired proposal's milestones in its original shape.
 
@@ -81,3 +81,20 @@ Use JSON for text and link submissions, or multipart form data with repeated fil
 The service stages private files before taking the shared job lock. It then verifies the participant, contract, milestone and current version again and commits evidence, activity and status changes together. A failed operation attempts to remove its staged objects. File storage and PostgreSQL have separate failure modes. Follow [Security](SECURITY.md) for recovery checks and deployment requirements.
 
 Migration contracts.0002_deliveries preserves the existing agreements and terminal outcomes. PostgreSQL constrains version order, review identity, execution status and append-only evidence. The marketplace audit checks submission sequences, reviews, attachment counts and activity against the original plan. Stop old writers during migration and back up the database together with private files before any rollback.
+
+## Mutual cancellation API
+
+All routes below start at /api/contracts/{contract_uuid}/ and require a contract participant. Each request UUID identifies one cancellation attempt. History remains readable after closure.
+
+| Method and path | Request and result |
+| --- | --- |
+| GET cancellations/ | Newest first, 20 per page |
+| POST cancellations/ | Required reason, returns 201 with the pending request |
+| POST cancellations/{request_uuid}/respond/ | APPROVE or DECLINE in decision, optional comment, returns 200 |
+| POST cancellations/{request_uuid}/withdraw/ | No body, returns 200 |
+
+Reason and comment each allow up to 5,000 characters. The response includes id, contract, requester_id, reason, status, responder_id, response_comment, created_at and resolved_at. Activity links to the request through cancellation_request_id. A wrong participant action returns 403, an inaccessible parent or mismatched child returns 404, and stale or conflicting state returns 409.
+
+The cancellation service in contracts/cancellations.py takes the same job row lock as review and hiring, then reloads the contract and checks the exact request. A resolution, all affected statuses and activity commit together. Final approval expires any pending request inside the completion transaction. See [business rules](BUSINESS_RULES.md) for outcomes.
+
+Migration contracts.0003_mutual_cancellation preserves prior activity and adds no historical requests. The partial unique constraint prevents duplicate pending requests. PostgreSQL protects request history and requires approval before an active contract can be cancelled. The marketplace audit checks participants, parent status and linked events in the same snapshot as delivery evidence. Stop old writers during upgrade. Once new events exist, use a verified backup for rollback because the previous schema cannot represent them.

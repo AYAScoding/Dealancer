@@ -48,12 +48,18 @@ The delivery migration ran on a restored PostgreSQL copy and then on development
 
 All 79 PostgreSQL backend tests passed, including concurrent submissions, competing reviews, cancellation versus approval, private downloads and storage cleanup. All 16 mocked workspace regressions passed. The separate live browser workflow covered negotiation and hiring with in-memory email. The new delivery operations were tested through DRF. Django system and migration checks passed. OpenAPI validation covered UUIDs, multipart uploads and binary downloads. Account-view schema inference and enum naming diagnostics remain.
 
+### Phase 2.4A local verification (2026-12-11)
+
+Migration contracts.0003_mutual_cancellation ran on a separate PostgreSQL restore and then on development. Checksums matched for all existing columns of 11 marketplace tables, including six contracts, seven execution milestones and one activity. No cancellation history was generated. Both marketplace audits reported zero findings across 10 jobs.
+
+All 87 PostgreSQL tests passed, including simultaneous cancellation requests, final approval versus cancellation, stale responses, partial approvals and rollback. All 16 mocked Playwright workspace regressions passed. DRF tests exercised the new API. Django system and migration checks passed. OpenAPI validation covered the cancellation UUIDs, paginated history and withdrawal operation. Schema inference diagnostics for 11 account views and enum naming warnings remain.
+
 ## Frontend and product
 
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.
 - Playwright fixtures mostly intercept APIs: they test frontend flows, not backend permissions, database integrity, email delivery or payments. `two-factor-live.spec.js` is opt-in and creates/deletes a temporary account; run only against a confirmed disposable/local database, never production.
 - Marketplace filtering currently loads the collection before client-side filtering; consider server-side pagination/filtering when volume warrants it. Dashboard counts include paginated results.
-- The delivery and approval API is available. The existing dashboard still offers manual completion, which now returns 409. A delivery workspace, marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
+- The delivery and approval API is available. The dashboard still offers manual completion and unilateral cancellation. Both return 409 on active contracts. Mutual cancellation is API-only. A delivery workspace, marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
 
 ## Documentation and verification cautions
 

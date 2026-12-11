@@ -16,7 +16,7 @@ These are intended invariants for future changes, not claims that all legacy cod
 - Only freelancers may submit proposals, only to open jobs, never their own. Edits cannot reassign jobs or bypass bid lifecycle. Derive ownership from `request.user`; status, accepted bid and contract amount are server-controlled.
 - States: jobs `OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`; bids `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`; contracts `ACTIVE`, `COMPLETED`, `CANCELLED`. Terminal records must not silently reopen.
 - Hiring must atomically accept the selected pending bid, reject other pending bids, move the job to `IN_PROGRESS` and create exactly one matching contract at the accepted amount. Lock and recheck competing rows inside `transaction.atomic()` using `select_for_update()`; return a controlled conflict for stale requests. An atomic block or `get_or_create()` alone does not ensure competing hires are safe.
-- Keep linked job/contract transitions consistent within one transaction. Either participant may cancel an active contract. Only approval of the last outstanding milestone completes a contract and its job.
+- Keep linked job/contract transitions consistent within one transaction. Cancelling an active contract requires both participants' consent. Only approval of the last outstanding milestone completes a contract and its job.
 - Queue hiring email/notifications after commit, preferably using `transaction.on_commit`. A queue failure must not report a committed hire as failed; tasks should be retry-safe and observable.
 - Keep database uniqueness and foreign keys as well as serializer checks. Add constraints/migrations with focused tests and assess existing rows first. Use historical models in data migrations and plan rollback/data preservation. Review cascades before deleting users/jobs/bids linked to contracts; do not erase marketplace history to clear a constraint.
 
@@ -61,6 +61,14 @@ Legacy CLOSED_WITH_CONTRACT and CANCELLED_WITH_CONTRACT rows describe historical
 
 The assigned freelancer submits a description and optional links or private files. Each milestone starts OPEN. A first submission creates version 1 and moves the milestone to SUBMITTED. Late delivery is allowed. Only the contract client can review the latest version, once. REQUEST_REVISION requires a nonblank comment and moves the milestone to REVISION_REQUESTED. A resubmission must name that exact prior submission and creates the next immutable version. There is no revision-round limit.
 
-APPROVE makes the milestone APPROVED. When every milestone in the pinned plan is approved, the same transaction completes the job and contract. Both manual completion endpoints return 409. Either participant can still cancel an active contract through its cancellation action. The posting client can also cancel through the job status route. Cancellation closes outstanding milestones as CANCELLED_WITH_CONTRACT and preserves existing approvals and unreviewed work. Terminal contracts are read-only.
+APPROVE makes the milestone APPROVED. When every milestone in the pinned plan is approved, the same transaction completes the job and contract. Both manual completion endpoints return 409. Terminal contracts are read-only.
 
 Stale submissions, duplicate reviews and closed-contract writes return 409. The submission UUID identifies the snapshot and the version number confirms what the client saw. The previous_submission_id on a revision prevents an old browser tab from publishing work against a newer request.
+
+## Mutual cancellation (Phase 2.4A)
+
+Either participant may request cancellation of an active contract with a nonblank reason. One request may be PENDING at a time. Work, deadlines, submissions and reviews continue. Only the requester can withdraw. Only the other participant may approve or decline, with an optional response comment. WITHDRAWN and DECLINED leave the contract active. A later request has a fresh UUID and cannot be resolved through an earlier request.
+
+Approval changes the request to APPROVED, cancels the contract and job, and closes OPEN, SUBMITTED and REVISION_REQUESTED milestones as CANCELLED_WITH_CONTRACT. Approved milestones, submissions, files and reviews remain intact. The linked CANCELLED activity records the approving participant. If final milestone approval wins the job lock first, completion makes the pending request OBSOLETE with no responder. The final reviewer triggers that activity. The losing operation receives 409.
+
+The old contract cancellation action and job status change both return 409 for hired work. The owner can still cancel an open job before hiring. Historical cancellations retain their original evidence without retroactive consent records.

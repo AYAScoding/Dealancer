@@ -8,7 +8,9 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from jobs.serializers import PublicUUIDField
-from .models import ContractActivity, ContractMilestone, Submission, SubmissionAttachment, SubmissionReview
+from .models import (
+    CancellationRequest, ContractActivity, ContractMilestone, Submission, SubmissionAttachment, SubmissionReview,
+)
 from .storage import validate_upload
 
 
@@ -107,10 +109,44 @@ class SubmissionSerializer(serializers.ModelSerializer):
 class ActivitySerializer(serializers.ModelSerializer):
     id = serializers.UUIDField(source="public_id", read_only=True)
     actor_id = serializers.UUIDField(read_only=True)
+    cancellation_request_id = serializers.UUIDField(source="cancellation_request.public_id",
+                                                    read_only=True, allow_null=True)
     submission_id = serializers.UUIDField(source="submission.public_id", read_only=True, allow_null=True)
     milestone_id = serializers.UUIDField(source="submission.milestone.public_id", read_only=True, allow_null=True)
 
     class Meta:
         model = ContractActivity
-        fields = ["id", "kind", "actor_id", "milestone_id", "submission_id", "created_at"]
+        fields = ["id", "kind", "actor_id", "milestone_id", "submission_id", "cancellation_request_id", "created_at"]
+        read_only_fields = fields
+
+
+class CancellationInput(serializers.Serializer):
+    reason = serializers.CharField(max_length=5000)
+
+    def validate(self, attrs):
+        if set(self.initial_data) - self.fields.keys():
+            raise serializers.ValidationError("Unexpected cancellation field.")
+        return attrs
+
+
+class CancellationResponseInput(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=["APPROVE", "DECLINE"])
+    comment = serializers.CharField(max_length=5000, required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if set(self.initial_data) - self.fields.keys():
+            raise serializers.ValidationError("Unexpected response field.")
+        return attrs
+
+
+class CancellationSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
+    contract = serializers.UUIDField(source="contract.public_id", read_only=True)
+    requester_id = serializers.UUIDField(read_only=True)
+    responder_id = serializers.UUIDField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = CancellationRequest
+        fields = ["id", "contract", "requester_id", "reason", "status", "responder_id", "response_comment",
+                  "created_at", "resolved_at"]
         read_only_fields = fields
