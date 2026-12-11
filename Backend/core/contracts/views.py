@@ -1,0 +1,85 @@
+from django.core.files.storage import storages
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import JSONParser, MultiPartParser
+from rest_framework.response import Response
+
+from . import deliveries
+from .serializers import ActivitySerializer, ReviewInput, ReviewSerializer, SubmissionInput, SubmissionSerializer
+from .storage import StorageUnavailable
+
+
+class HistoryPagination(PageNumberPagination):
+    page_size = 20
+
+
+SUBMISSIONS = "milestones/<uuid:milestone_id>/submissions"
+SUBMISSION = SUBMISSIONS + "/<uuid:submission_id>"
+
+
+class DeliveryActions:
+    """ContractViewSet resolves the participant-scoped parent for each action."""
+
+    @extend_schema(methods=["GET"], responses=SubmissionSerializer(many=True))
+    @extend_schema(methods=["POST"], request=SubmissionInput, responses={201: SubmissionSerializer})
+    @action(detail=True, methods=["get", "post"], url_path=SUBMISSIONS,
+            pagination_class=HistoryPagination, parser_classes=[JSONParser, MultiPartParser])
+    def submissions(self, request, milestone_id, **kwargs):
+        contract = self.get_object()
+        milestone = get_object_or_404(contract.execution_milestones, public_id=milestone_id)
+        if request.method == "POST":
+            if request.user.pk != contract.freelancer_id:
+                raise PermissionDenied("Only the assigned freelancer can submit work.")
+            data = SubmissionInput(data=request.data)
+            data.is_valid(raise_exception=True)
+            result = deliveries.submit(request.user, contract, milestone_id, **data.validated_data)
+            return Response(SubmissionSerializer(result).data, status=201)
+        rows = milestone.submissions.select_related("review").prefetch_related("attachments")
+        return self.get_paginated_response(SubmissionSerializer(self.paginate_queryset(rows), many=True).data)
+
+    @extend_schema(responses=SubmissionSerializer)
+    @action(detail=True, methods=["get"], url_path=SUBMISSION)
+    def submission(self, request, milestone_id, submission_id, **kwargs):
+        milestone = get_object_or_404(self.get_object().execution_milestones, public_id=milestone_id)
+        submission = get_object_or_404(milestone.submissions, public_id=submission_id)
+        return Response(SubmissionSerializer(submission).data)
+
+    @extend_schema(request=ReviewInput, responses={201: ReviewSerializer})
+    @action(detail=True, methods=["post"], url_path=SUBMISSION + "/review")
+    def review_submission(self, request, milestone_id, submission_id, **kwargs):
+        contract = self.get_object()
+        if request.user.pk != contract.client_id:
+            raise PermissionDenied("Only the contract client can review work.")
+        data = ReviewInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        result = deliveries.review(request.user, contract, milestone_id, submission_id, **data.validated_data)
+        return Response(ReviewSerializer(result).data, status=201)
+
+    @extend_schema(responses={(200, "application/octet-stream"): OpenApiTypes.BINARY})
+    @action(detail=True, methods=["get"], url_path=SUBMISSION + "/attachments/<uuid:attachment_id>/download")
+    def download_attachment(self, request, milestone_id, submission_id, attachment_id, **kwargs):
+        milestone = get_object_or_404(self.get_object().execution_milestones, public_id=milestone_id)
+        submission = get_object_or_404(milestone.submissions, public_id=submission_id)
+        attachment = get_object_or_404(submission.attachments, public_id=attachment_id)
+        try:
+            stream = storages["deliveries"].open(attachment.storage_key, "rb")
+        except FileNotFoundError:
+            raise Http404("Attachment unavailable.")
+        except OSError as error:
+            raise StorageUnavailable() from error
+        response = FileResponse(stream, as_attachment=True, filename=attachment.filename,
+                                content_type="application/octet-stream")
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @extend_schema(responses=ActivitySerializer(many=True))
+    @action(detail=True, methods=["get"], pagination_class=HistoryPagination)
+    def activity(self, request, **kwargs):
+        rows = self.get_object().activities.select_related("submission__milestone")
+        return self.get_paginated_response(ActivitySerializer(self.paginate_queryset(rows), many=True).data)

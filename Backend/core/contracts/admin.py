@@ -1,7 +1,9 @@
 from django.contrib import admin
 
 from jobs.admin import MarketplaceAdmin
-from .models import ContractMilestone
+from .models import ContractActivity, ContractMilestone, Submission, SubmissionAttachment, SubmissionReview
+
+admin.site.register([Submission, SubmissionAttachment, SubmissionReview, ContractActivity], MarketplaceAdmin)
 
 
 @admin.register(ContractMilestone)

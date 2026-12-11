@@ -79,13 +79,13 @@ class ExecutionTests(MarketplaceFixtures, TestCase):
             for path in (url, detail):
                 self.assertEqual(self.api.get(path).status_code, code)
 
-    def test_both_parent_transition_routes(self):
-        for route, status, expected in (("contract", "COMPLETED", "CLOSED_WITH_CONTRACT"),
+    def test_both_parent_cancellation_routes(self):
+        for route, status, expected in (("contract", "CANCELLED", "CANCELLED_WITH_CONTRACT"),
                                         ("job", "CANCELLED", "CANCELLED_WITH_CONTRACT")):
             contract = self.hire_plan()
             if route == "contract":
                 self.api.force_authenticate(self.first)
-                url = f"/api/contracts/{contract.public_id}/complete/"
+                url = f"/api/contracts/{contract.public_id}/cancel/"
             else:
                 url = f"/api/jobs/{contract.job.public_id}/update_status/"
             self.assertEqual(self.api.patch(url, {"status": status}).status_code, 200)

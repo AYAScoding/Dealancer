@@ -92,11 +92,13 @@ def transition_job(actor, job_id, target, *, contract_id=None):
     else:
         if job.status != Job.Status.IN_PROGRESS or contract.status != Contract.Status.ACTIVE:
             raise MarketplaceConflict("This transition requires an active contract and an in-progress job.")
-        contract.status = target
+        if target == Job.Status.COMPLETED:
+            raise MarketplaceConflict("The contract completes when the client approves every milestone.")
+        contract.status = Contract.Status.CANCELLED
         contract.save(update_fields=["status", "updated_at"])
-        milestone_status = (ContractMilestone.Status.CLOSED_WITH_CONTRACT if target == Job.Status.COMPLETED
-                            else ContractMilestone.Status.CANCELLED_WITH_CONTRACT)
-        contract.execution_milestones.filter(status=ContractMilestone.Status.OPEN).update(status=milestone_status)
+        contract.execution_milestones.filter(status__in=["OPEN", "SUBMITTED", "REVISION_REQUESTED"]).update(
+            status=ContractMilestone.Status.CANCELLED_WITH_CONTRACT)
+        contract.activities.create(actor=actor, kind="CANCELLED")
         contract.job = job
 
     if target == Job.Status.CANCELLED:

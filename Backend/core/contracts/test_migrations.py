@@ -19,7 +19,7 @@ class ExecutionMigrationTests(TransactionTestCase):
         self.apps = executor.loader.project_state([
             ("jobs", "0010_marketplace_public_ids"), ("users", "0005_customuser_is_2fa_enabled_customuser_totp_secret"),
         ]).apps
-        self.addCleanup(self.migrate, self.target)
+        self.addCleanup(self.migrate, executor.loader.graph.leaf_nodes("contracts"))
         User = self.apps.get_model("users", "CustomUser")
         self.owner = User.objects.create(email="owner@example.invalid", role="CLIENT")
         self.freelancer = User.objects.create(email="freelancer@example.invalid", role="FREELANCER")

@@ -205,3 +205,17 @@ CELERY_TIMEZONE = TIME_ZONE
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Delivery files never use the public media storage or its URL.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    "deliveries": {
+        "BACKEND": "contracts.storage.PrivateStorage",
+        "OPTIONS": {"location": BASE_DIR / "private_deliveries", "file_permissions_mode": 0o600,
+                    "directory_permissions_mode": 0o700},
+    },
+}
+SUBMISSION_MAX_FILE_BYTES = env.int("SUBMISSION_MAX_FILE_BYTES", default=25 * 1024 * 1024)
+SUBMISSION_MAX_FILES = env.int("SUBMISSION_MAX_FILES", default=5)
+SUBMISSION_FILE_TYPES = env.list("SUBMISSION_FILE_TYPES", default=["pdf", "txt", "png", "jpg", "jpeg"])

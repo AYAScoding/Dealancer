@@ -16,7 +16,7 @@ These are intended invariants for future changes, not claims that all legacy cod
 - Only freelancers may submit proposals, only to open jobs, never their own. Edits cannot reassign jobs or bypass bid lifecycle. Derive ownership from `request.user`; status, accepted bid and contract amount are server-controlled.
 - States: jobs `OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`; bids `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`; contracts `ACTIVE`, `COMPLETED`, `CANCELLED`. Terminal records must not silently reopen.
 - Hiring must atomically accept the selected pending bid, reject other pending bids, move the job to `IN_PROGRESS` and create exactly one matching contract at the accepted amount. Lock and recheck competing rows inside `transaction.atomic()` using `select_for_update()`; return a controlled conflict for stale requests. An atomic block or `get_or_create()` alone does not ensure competing hires are safe.
-- Keep linked job/contract transitions consistent within one transaction. Current endpoints allow either participant to complete/cancel a contract; changing to client approval is a product change requiring explicit scope and tests.
+- Keep linked job/contract transitions consistent within one transaction. Either participant may cancel an active contract. Only approval of the last outstanding milestone completes a contract and its job.
 - Queue hiring email/notifications after commit, preferably using `transaction.on_commit`. A queue failure must not report a committed hire as failed; tasks should be retry-safe and observable.
 - Keep database uniqueness and foreign keys as well as serializer checks. Add constraints/migrations with focused tests and assess existing rows first. Use historical models in data migrations and plan rollback/data preservation. Review cascades before deleting users/jobs/bids linked to contracts; do not erase marketplace history to clear a constraint.
 
@@ -47,12 +47,20 @@ Explicit hiring closes unresolved competing rounds in the hiring transaction. Wi
 ## Money and product boundaries
 
 - Use `Decimal`/`DecimalField`, never floating-point calculations for money. The UI formats USD; currency conversion and payment processing do not exist.
-- Do not imply contract value is paid earnings. Reviews, payment processing, delivery approval and time tracking are not implemented. Talent search, notifications, finances and messaging remain placeholders; do not present placeholders as functional.
+- Do not imply contract value is paid earnings. Marketplace ratings, payment processing and time tracking remain outside the delivery workflow. Talent search, notifications, finances and messaging remain placeholders; do not present placeholders as functional.
 
 ## Contract milestone execution (Phase 2.2)
 
 Hiring creates one execution milestone per milestone in the pinned proposal, in the same transaction. Each starts OPEN and can run in parallel. Position is display order. The proposal has a single agreed scope field, so the execution title and scope both copy its full text. Fixed prices copy exactly. Hourly allocations remain null.
 
-A due day measures elapsed 24-hour days from the UTC contract creation timestamp. Equal offsets yield equal deadlines. A legacy contract that predates its imported baseline has no evidenced milestone deadline and exposes null. A genuinely published snapshot dated after the hire is inconsistent and stops backfill. The API derives overdue status at read time only for open milestones with a known deadline.
+A due day measures elapsed 24-hour days from the UTC contract creation timestamp. Equal offsets yield equal deadlines. A legacy contract that predates its imported baseline has no evidenced milestone deadline and exposes null. A genuinely published snapshot dated after the hire is inconsistent and stops backfill. The API derives overdue status at read time for outstanding milestones with a known deadline, including work awaiting review or revisions.
 
-Either participant may still complete or cancel the contract using the existing actions. Both contract and job transition routes close every open milestone in the same transaction: CLOSED_WITH_CONTRACT for completion, CANCELLED_WITH_CONTRACT for cancellation. Historical terminal contracts use the same labels. These labels describe the parent outcome only. No approval, submission, delivery time or independent milestone transition is recorded.
+Legacy CLOSED_WITH_CONTRACT and CANCELLED_WITH_CONTRACT rows describe historical parent outcomes. They carry no implied submission or approval.
+
+## Deliveries and reviews (Phase 2.3)
+
+The assigned freelancer submits a description and optional links or private files. Each milestone starts OPEN. A first submission creates version 1 and moves the milestone to SUBMITTED. Late delivery is allowed. Only the contract client can review the latest version, once. REQUEST_REVISION requires a nonblank comment and moves the milestone to REVISION_REQUESTED. A resubmission must name that exact prior submission and creates the next immutable version. There is no revision-round limit.
+
+APPROVE makes the milestone APPROVED. When every milestone in the pinned plan is approved, the same transaction completes the job and contract. Both manual completion endpoints return 409. Either participant can still cancel an active contract through its cancellation action. The posting client can also cancel through the job status route. Cancellation closes outstanding milestones as CANCELLED_WITH_CONTRACT and preserves existing approvals and unreviewed work. Terminal contracts are read-only.
+
+Stale submissions, duplicate reviews and closed-contract writes return 409. The submission UUID identifies the snapshot and the version number confirms what the client saw. The previous_submission_id on a revision prevents an old browser tab from publishing work against a newer request.

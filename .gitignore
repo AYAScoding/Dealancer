@@ -72,3 +72,4 @@ thumbs.db
 desktop.ini
 
 .env
+/Backend/core/private_deliveries/

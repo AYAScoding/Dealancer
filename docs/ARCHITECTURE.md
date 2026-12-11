@@ -57,8 +57,27 @@ Upgrade the database, backend and frontend together. Old numeric bookmarks and c
 
 ## Contract execution
 
-The contracts app owns execution milestones. Contract, hiring and the participant-scoped contract viewset remain in jobs. Hiring pins the proposal, creates the contract and copies every source milestone in the existing job-locked transaction. Both terminal transition routes use the same service to close tracking. PostgreSQL enforces a unique source, a unique position per contract, immutable terms and public identity, and prevents deletion. The admin is inspection-only.
+The contracts app owns execution milestones, submission versions, attachments, reviews and activity. Contract, hiring and the participant-scoped contract viewset remain in jobs. Hiring pins the proposal, creates the contract and copies every source milestone in the existing job-locked transaction. Cancellation and final approval share the same job lock as hiring. PostgreSQL enforces a unique source, a unique position per contract, immutable terms and public identity, and prevents deletion. The admin is inspection-only.
 
 Participant reads use GET /api/contracts/{contract_uuid}/milestones/ (50 per page, position order) and GET /api/contracts/{contract_uuid}/milestones/{milestone_uuid}/. The contract is resolved within the caller's queryset before the child is looked up. Each item includes its public id, contract and source_milestone UUIDs, agreed text and allocation, position, deadline, status and deadline_state. Deadline state is UPCOMING, OVERDUE, UNKNOWN or CLOSED. The existing contract response still returns the hired proposal's milestones in its original shape.
 
 Apply contracts.0001_initial during a maintenance window with old marketplace writers stopped until the updated backend is running. It verifies historical hires and negotiations, copies the pinned plan, and aborts atomically on inconsistent evidence. The marketplace audit uses the same PostgreSQL consistency function to check each contract within its existing read-only snapshot. Back up before rollback. Removing the execution table discards issued execution UUIDs. See [business rules](BUSINESS_RULES.md) for deadline provenance and terminal status semantics.
+
+## Delivery API
+
+ContractViewSet scopes the contract to the authenticated participant. Its DeliveryActions mixin resolves milestones, submissions and attachments through that parent. Every path parameter below is a public UUID. Start at /api/contracts/{contract_uuid}/.
+
+| Method and relative path | Behavior |
+| --- | --- |
+| GET activity/ | Newest events first, 20 per page |
+| GET milestones/{milestone_uuid}/submissions/ | Newest versions first, 20 per page, including review and attachment metadata |
+| POST milestones/{milestone_uuid}/submissions/ | Send description, optional links and files, and previous_submission_id when resubmitting |
+| GET milestones/{milestone_uuid}/submissions/{submission_uuid}/ | Read an exact version |
+| POST milestones/{milestone_uuid}/submissions/{submission_uuid}/review/ | Send version, decision (APPROVE or REQUEST_REVISION) and comment for revisions |
+| GET milestones/{milestone_uuid}/submissions/{submission_uuid}/attachments/{attachment_uuid}/download/ | Participant-only binary download |
+
+Use JSON for text and link submissions, or multipart form data with repeated files and links fields. A successful submission or review returns 201. Version numbers are local to the milestone. Milestone, submission and activity history remain available after closure.
+
+The service stages private files before taking the shared job lock. It then verifies the participant, contract, milestone and current version again and commits evidence, activity and status changes together. A failed operation attempts to remove its staged objects. File storage and PostgreSQL have separate failure modes. Follow [Security](SECURITY.md) for recovery checks and deployment requirements.
+
+Migration contracts.0002_deliveries preserves the existing agreements and terminal outcomes. PostgreSQL constrains version order, review identity, execution status and append-only evidence. The marketplace audit checks submission sequences, reviews, attachment counts and activity against the original plan. Stop old writers during migration and back up the database together with private files before any rollback.

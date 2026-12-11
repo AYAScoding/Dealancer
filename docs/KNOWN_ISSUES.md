@@ -42,12 +42,18 @@ The execution migration ran on a restored PostgreSQL copy before local developme
 
 All 68 PostgreSQL backend tests passed, including upgrade rollback, known-UUID access denials, concurrent hiring, negotiated snapshots and the execution write failure path. Sixteen mocked browser regressions passed. The separate live browser workflow negotiated twice, hired pinned version 4 and captured one hiring email in memory. OpenAPI validation covered both read endpoints, their UUID fields and the paginated list shape. Existing schema diagnostics for account views remain. The execution API currently uses the agreed scope as its title and records only contract-level closure outcomes.
 
+### Phase 2.3 local verification (2026-12-11)
+
+The delivery migration ran on a restored PostgreSQL copy and then on development. All seven existing marketplace tables matched their pre-migration checksums. The five existing milestones retained their outcomes and no delivery history was generated. The marketplace audit found zero inconsistencies across 10 jobs. The private storage audit reported zero orphan or missing objects.
+
+All 79 PostgreSQL backend tests passed, including concurrent submissions, competing reviews, cancellation versus approval, private downloads and storage cleanup. All 16 mocked workspace regressions passed. The separate live browser workflow covered negotiation and hiring with in-memory email. The new delivery operations were tested through DRF. Django system and migration checks passed. OpenAPI validation covered UUIDs, multipart uploads and binary downloads. Account-view schema inference and enum naming diagnostics remain.
+
 ## Frontend and product
 
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.
 - Playwright fixtures mostly intercept APIs: they test frontend flows, not backend permissions, database integrity, email delivery or payments. `two-factor-live.spec.js` is opt-in and creates/deletes a temporary account; run only against a confirmed disposable/local database, never production.
 - Marketplace filtering currently loads the collection before client-side filtering; consider server-side pagination/filtering when volume warrants it. Dashboard counts include paginated results.
-- Reviews, payment processing, delivery approval, time tracking and messaging are not implemented. Contract value is not paid earnings.
+- The delivery and approval API is available. The existing dashboard still offers manual completion, which now returns 409. A delivery workspace, marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
 
 ## Documentation and verification cautions
 

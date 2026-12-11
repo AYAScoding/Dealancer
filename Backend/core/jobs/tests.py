@@ -148,8 +148,13 @@ class MarketplaceTests(MarketplaceFixtures, TestCase):
         self.assertEqual(contract.status, state)
         self.assertEqual(contract.job.status, state)
 
-    def test_freelancer_can_complete(self):
-        self.assert_transition("complete", Job.Status.COMPLETED, self.first)
+    def test_manual_completion_requires_milestone_approval(self):
+        self.assertEqual(self.hire().status_code, 200)
+        contract = Contract.objects.get()
+        for actor in (self.first, self.owner):
+            self.api.force_authenticate(actor)
+            self.assertEqual(self.api.patch(f"/api/contracts/{contract.public_id}/complete/").status_code, 409)
+        self.assert_hired(self.bid)
 
     def test_owner_can_cancel(self):
         self.assert_transition("cancel", Job.Status.CANCELLED, self.owner)
@@ -161,10 +166,10 @@ class MarketplaceTests(MarketplaceFixtures, TestCase):
         self.api.force_authenticate(self.second)
         self.assertEqual(self.api.patch(f"/api/contracts/{Contract.objects.get().public_id}/cancel/").status_code, 404)
         self.api.force_authenticate(self.owner)
-        self.assertEqual(self.api.patch(url, {"status": "COMPLETED"}).status_code, 200)
+        self.assertEqual(self.api.patch(url, {"status": "COMPLETED"}).status_code, 409)
         contract = Contract.objects.get()
-        self.assertEqual(contract.job.status, "COMPLETED")
-        self.assertEqual(contract.status, "COMPLETED")
+        self.assertEqual(contract.job.status, "IN_PROGRESS")
+        self.assertEqual(contract.status, "ACTIVE")
         self.assertEqual(self.api.patch(url, {"status": "OPEN"}).status_code, 400)
 
     def test_bid_edit_withdraw_and_budget(self):
