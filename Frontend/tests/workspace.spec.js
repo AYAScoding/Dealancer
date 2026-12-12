@@ -59,6 +59,12 @@ async function fixture(page, role = "FREELANCER", options = {}) {
         },
       ]
     : [];
+  if (options.showcase) {
+    contracts = ["Responsive storefront", "Analytics dashboard", "Cloud deployment plan"].map((title, i) => ({
+      ...contracts[0], id: ids.contract.slice(0, -1) + (i + 2), job_title: title,
+      freelancer: ["Elena Park", "Marcus Reed", "Noor Patel"][i],
+    }));
+  }
   await page.addInitScript(() =>
     localStorage.setItem("accessToken", "test-only-token"),
   );
@@ -87,7 +93,9 @@ async function fixture(page, role = "FREELANCER", options = {}) {
       };
     else if (path === "/auth/2fa/status/") data = { is_2fa_enabled: false };
     else if (path === "/jobs/" || path === "/jobs/my_jobs/")
-      data = options.empty ? [] : [currentJob];
+      data = options.empty ? [] : options.showcase ? [currentJob,
+        {...job, id: ids.job.slice(0,-1)+"7", title:"Analytics dashboard", status:"IN_PROGRESS", bid_count:4},
+        {...job, id: ids.job.slice(0,-1)+"8", title:"Product UI refresh", status:"COMPLETED", bid_count:2}] : [currentJob];
     else if (path === `/jobs/${ids.job}/`) data = currentJob;
     else if (path === `/bids/${ids.bid}/negotiations/`) data = {count:0, next:null, results:[]};
     else if (path === `/bids/${ids.bid}/accept/`) {
@@ -105,13 +113,17 @@ async function fixture(page, role = "FREELANCER", options = {}) {
     } else if (path === "/bids/" && route.request().method() === "POST") {
       data = { ...bid, ...route.request().postDataJSON() };
       currentJob = { ...currentJob, bids: [data] };
-    } else if (path === "/bids/") data = options.empty ? [] : [bid];
+    } else if (path === "/bids/") data = options.empty ? [] : [{...bid, job_status:"OPEN"}];
     else if (path === `/contracts/${ids.contract}/complete/`) {
       contracts = [
         { ...contracts[0], status: "COMPLETED", job_status: "COMPLETED" },
       ];
       data = contracts[0];
-    } else if (path === "/contracts/") data = contracts;
+    } else if (path.match(/^\/contracts\/[^/]+\/milestones\/$/)) data = {count:3, results:[
+      {id:ids.version,title:"Initial concept",status:"APPROVED"}, {id:ids.round,title:"Design review",status:"APPROVED"},
+      {id:ids.counter,title:"Final handoff",status:path.includes(ids.contract) ? "SUBMITTED" : "OPEN"}]};
+    else if (path.match(/^\/contracts\/[^/]+\/(cancellations|disputes)\/$/)) data = {count:0,results:[]};
+    else if (path === "/contracts/") data = contracts;
     else if (path === "/categories/") data = [category];
     else if (path === "/skills/") data = [{ id: 1, name: "React", category }];
     else
@@ -272,32 +284,58 @@ test("client hiring reconciles a post-commit API failure", async ({ page }) => {
   await expect(page.getByText("accepted", { exact: true })).toBeVisible();
 });
 
-test("real dashboard values and contract completion", async ({ page }) => {
-  await fixture(page, "CLIENT", { contracts: true });
+test("client overview shows decisions and approved milestone progress", async ({page}) => {
+  await page.setViewportSize({width:1600,height:900});
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("response", r => { if (r.status() >= 400) errors.push(r.url()); });
+  await fixture(page,"CLIENT",{contracts:true,showcase:true});
   await page.goto("/client/dashboard");
-  await expect(page.getByRole("heading", { name: job.title })).toBeVisible();
-  await expect(page.locator(".stat-value")).toHaveText(["1", "1", "1", "0"]);
-  await page.screenshot({
-    path: "test-results/dashboard-desktop.png",
-    fullPage: true,
-  });
-  await page.getByRole("button", { name: "Contracts 1" }).click();
-  await page.getByRole("button", { name: new RegExp(job.title) }).click();
-  await page.getByRole("button", { name: "Mark completed" }).click();
-  await page.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(
-    page.getByRole("dialog").getByText("completed", { exact: true }),
-  ).toBeVisible();
-  await expect(page.locator(".stat-value")).toHaveText(["0", "1", "0", "1"]);
+  await expect(page.locator(".cd-stat strong")).toHaveText(["1","3","1"]);
+  await expect(page.getByText("2 of 3 milestones")).toHaveCount(3);
+  await page.screenshot({path:"test-results/client-light.png",animations:"disabled",fullPage:true});
+  await page.getByRole("button",{name:"Switch to dark theme"}).click();
+  await page.screenshot({path:"test-results/client-dark.png",animations:"disabled",fullPage:true});
+  await page.getByRole("button",{name:"Open contract"}).first().click();
+  await expect(page.getByRole("dialog")).toContainText("Final handoff");
+  await expect(page.getByRole("button",{name:"Mark completed"})).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("client waits for freelancer responses and reviews counters", async ({page}) => {
+  await fixture(page,"CLIENT");
+  let state = "AWAITING_FREELANCER";
+  await page.route("**/api/bids/*/negotiations/", route => route.fulfill({json:{results:[{state}]}}));
+  await page.goto("/client/dashboard");
+  await expect(page.locator(".cd-stat strong").last()).toHaveText("0");
+  state = "AWAITING_CLIENT";
+  await page.getByRole("button",{name:"Refresh workspace"}).click();
+  await expect(page.locator(".cd-stat strong").last()).toHaveText("1");
+  await expect(page.getByRole("link",{name:/Review counteroffer/})).toHaveAttribute("href",`/jobs/${ids.job}?proposal=${ids.bid}`);
+});
+
+test("client overview retries failed loading and shows empty data",async ({page})=>{
+  await fixture(page,"CLIENT",{empty:true});
+  let release;
+  const gate = new Promise(resolve=>{release=resolve;});
+  await page.route("**/api/contracts/",async route=>{await gate;await route.fulfill({status:503,json:{detail:"Try later"}});},{times:1});
+  await page.goto("/client/dashboard");
+  await expect(page.locator(".cd-stat")).toHaveCount(0);
+  release();
+  await expect(page.getByRole("alert")).toContainText("Try later");
+  await page.getByRole("button",{name:"Retry"}).click();
+  await expect(page.locator(".cd-stat strong")).toHaveText(["0","0","0"]);
+  await expect(page.getByText("No jobs posted yet.")).toBeVisible();
 });
 
 test("mobile navigation, dark theme, profile, and job form", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await fixture(page, "CLIENT");
+  await fixture(page, "CLIENT",{contracts:true,showcase:true});
   await page.goto("/client/dashboard");
-  await expect(page.getByRole("heading", { name: job.title })).toBeVisible();
+  await expect(page.locator(".cd-stat strong").first()).toHaveText("1");
   await noOverflow(page);
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -381,29 +419,24 @@ test("theme defaults to light and remembers the selected mode", async ({ page })
   await expect(root).toHaveAttribute("data-theme", "light");
 });
 
-test("sidebar groups, search modes, placeholders and collapse", async ({ page }) => {
+test("client sidebar destinations, collapse and mobile drawer", async ({ page }) => {
   await fixture(page, "CLIENT", { contracts: true });
   await page.goto('/client/dashboard');
   const nav = page.getByRole('navigation', {name:'Workspace', exact:true});
-  await nav.getByRole('button', {name:'Contracts', exact:true}).click();
-  await nav.getByRole('link', {name:'My contracts'}).click();
-  await expect(page).toHaveURL(/tab=contracts/);
-  await expect(page.getByRole('button', {name:'Contracts 1'})).toHaveAttribute('aria-pressed','true');
-  await nav.getByRole('link', {name:'Search',exact:true}).click();
-  await expect(page.getByText('Talent search is on the way')).toBeVisible();
-  await page.getByRole('button', {name:'Jobs',exact:true}).click();
-  await expect(page.getByRole('heading', {name:job.title})).toBeVisible();
-  await nav.getByRole('link', {name:'Notifications'}).click();
-  await expect(page.getByText('Job alerts are coming soon')).toBeVisible();
-  await page.screenshot({path:'test-results/sidebar-desktop.png', animations:'disabled'});
+  await nav.getByRole('link',{name:'Contracts',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Contracts',exact:true})).toBeVisible();
+  await nav.getByRole('link',{name:'Proposals',exact:true}).click();
+  await expect(page.locator('.cd-proposal')).toContainText('Jordan Lee');
+  await nav.getByRole('link',{name:'Settings',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Security',exact:true})).toBeVisible();
   await page.getByRole('button', {name:'Collapse sidebar'}).click();
   await expect(page.locator('.workspace')).toHaveClass(/nav-collapsed/);
   await page.getByRole('button', {name:'Expand sidebar'}).click();
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button', {name:'Open navigation'}).click();
   await page.screenshot({path:'test-results/sidebar-mobile.png', animations:'disabled'});
-  await nav.getByRole('link', {name:'Messages'}).click();
-  await expect(page.getByText('Messaging is coming soon')).toBeVisible();
+  await nav.getByRole('link', {name:'Overview'}).click();
+  await expect(page.getByRole('heading',{name:'Your projects.'})).toBeVisible();
   await expect(page.locator('.workspace-nav')).not.toHaveClass(/is-open/);
   await noOverflow(page);
 });

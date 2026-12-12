@@ -1804,10 +1804,11 @@ h3 {
 
 .wordmark .brand-full { display: var(--full-logo, block); width: 142px; height: auto; }
 .wordmark .brand-compact { display: var(--compact-logo, none); width: 32px; height: auto; }
-.auth-header .wordmark, .marketplace-story .wordmark, [data-theme=dark] .wordmark {
-  background: #fbf8ef;
-  padding: 5px 8px;
-  border-radius: 6px;
+.auth-header .brand-compact, .marketplace-story .brand-compact, .client-shell .workspace-nav .brand-compact, [data-theme=dark] .brand-compact {
+  content: url("/dealancer-emblem.svg");
+}
+.auth-header .brand-full, .marketplace-story .brand-full, .client-shell .workspace-nav .brand-full, [data-theme=dark] .brand-full {
+  content: url("/dealancer-cream.svg");
 }
 @media (min-width: 761px) {
   .nav-collapsed .wordmark { --full-logo: none; --compact-logo: block; }

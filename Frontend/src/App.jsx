@@ -23,6 +23,7 @@ import FreelancerDashboard from "./pages/FreelancerDashboard";
 import JobMarketplace from "./pages/JobMarketplace";
 import JobDetail from "./pages/JobDetail";
 import JobForm from "./pages/JobForm";
+import TwoFactorSecurity from "./components/TwoFactorSecurity";
 import Profile from "./pages/Profile";
 import WorkspaceSection from "./pages/WorkspaceSection";
 
@@ -56,6 +57,7 @@ function App() {
           {/* Client Only Routes */}
           <Route element={<AppShell />}>
             <Route element={<ProtectedRoute allowedRoles={["CLIENT"]} />}>
+              <Route path="/client/settings" element={<><h1>Account settings</h1><TwoFactorSecurity /></>} />
               <Route path="/client/dashboard" element={<ClientDashboard />} />
               <Route
                 path="/client/jobs/new"

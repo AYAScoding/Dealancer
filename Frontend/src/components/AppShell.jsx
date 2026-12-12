@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
+  Layers, FileText, UserRound, Settings,
   Bell,
   Home,
   ChevronRight,
@@ -94,7 +95,14 @@ export default function AppShell() {
   }, [open]);
   const client = user?.role === "CLIENT";
   const home = client ? "/client/dashboard" : "/freelancer/dashboard";
-  const links = [
+  const links = client ? [
+    { to: home, label: "Overview", icon: Home },
+    { to: home + "?tab=work", label: "My jobs", icon: BriefcaseBusiness },
+    { to: home + "?tab=proposals", label: "Proposals", icon: Layers },
+    { to: home + "?tab=contracts", label: "Contracts", icon: FileText },
+    { to: "/profile", label: "Profile", icon: UserRound },
+    { to: "/client/settings", label: "Settings", icon: Settings },
+  ] : [
     { to: home, label: "Home", icon: Home },
     { to: "/search", label: "Search", icon: Search },
     { to: "/notifications", label: "Notifications", icon: Bell },
@@ -130,7 +138,7 @@ export default function AppShell() {
     },
   ];
   const currentPath = `${location.pathname}${location.search}`;
-  const activeSection = [...links, ...groups.flatMap((group) => group.items)].find(
+  const activeSection = [...links, ...(client ? [] : groups.flatMap((group) => group.items))].find(
     ({ to }) => to === currentPath || (to === location.pathname && to !== home),
   );
   const pageName = activeSection?.label || (
@@ -156,7 +164,7 @@ export default function AppShell() {
     );
   }
   return (
-    <div className={`workspace ${collapsed ? "nav-collapsed" : ""}`}>
+    <div className={`workspace ${client ? "client-shell" : ""} ${collapsed ? "nav-collapsed" : ""}`}>
       {open && (
         <button
           className="nav-scrim"
@@ -225,7 +233,7 @@ export default function AppShell() {
         </Link>
         <nav aria-label="Workspace">
           {links.map(({ to, label, icon }) => navLink(to, label, icon))}
-          <div className="nav-work-groups">
+          {!client && <div className="nav-work-groups">
             {groups.map(({ label, icon: Icon, items }) => {
               const active = items.some((item) => item === activeSection) ||
                 (label === "Opportunities" && location.pathname.startsWith("/jobs/"));
@@ -263,7 +271,7 @@ export default function AppShell() {
               );
             })}
             {navLink("/messages", "Messages", MessageSquare)}
-          </div>
+          </div>}
         </nav>
         <div className="nav-footer">
           <button

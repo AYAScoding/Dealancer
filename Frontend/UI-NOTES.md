@@ -13,11 +13,11 @@
 
 ## Data and actions
 
-- Dashboard counts are calculated from the current user's jobs, bids, and contracts, including paginated API results. Contract value is not represented as paid earnings.
+- The client overview reads the owner's job, incoming bid and contract lists. Its three cards show open jobs, active contracts and incoming pending proposals on open jobs that permit a client decision. The freelancer dashboard retains its existing collection loader. Contract value is not represented as paid earnings.
 - Marketplace filters and sorting are functional and stored in the URL. The current implementation loads the collection before filtering; move to server-side pagination/filtering when volume warrants it.
 - The job-detail drawer supports structured proposal submission, revision, negotiation and final hiring. Freelancer proposal rows in the dashboard deep-link to the same drawer. A single delivery follows the flat proposal terms until the freelancer customizes the milestones. Fixed-price allocations are checked in integer cents; hourly plans use deliverables and cumulative due days.
 - Negotiation history loads the newest page first and displays rounds in chronological order. Earlier pages are available on demand. Comparing a counteroffer shows both snapshots, including milestone changes. HTTP 409 refreshes the job and history and requires a fresh decision. Final hiring sends the reviewed version and, for negotiated bids, its eligible agreement ID. A failed hire response is reconciled against the accepted bid and version.
-- Both roles can see their contracts. The dashboard still offers legacy completion and cancellation controls. On active contracts these return HTTP 409. Final milestone approval completes the contract. Participants can request mutual cancellation through the API.
+- Clients open a read-only contract summary with agreed milestones, current statuses and cancellation or dispute context. The freelancer dashboard still has legacy completion and cancellation controls that return HTTP 409 on active contracts. Final milestone approval completes the contract. Participants can request mutual cancellation through the API.
 - Proposal submission uses the returned bid instead of creating a temporary fake bid.
 - Public copy does not claim unimplemented payments, verification badges, partner relationships, or live marketplace statistics.
 
@@ -58,10 +58,14 @@ https://images.unsplash.com/photo-1497366754035-f200968a6e72
 Hero photography under the [Pexels License](https://www.pexels.com/license/): [web development by cottonbro studio](https://www.pexels.com/photo/6804595/), [data analysis by Nataliya Vaitkevich](https://www.pexels.com/photo/7173026/), and [server engineering by Christina Morillo](https://www.pexels.com/photo/1181354/). The AI category uses an original feedforward neural-network illustration.
 
 
-## Phase 2.5 participant workspace
+## Client overview (Phase 2.5A)
 
-1. Link the client and freelancer dashboards to their contracts and replace the legacy action buttons with milestone progress and role-appropriate next actions.
-2. Show agreed scope, deadlines, delivery history and private downloads. Let freelancers submit and resubmit work and clients request revisions or approve the current delivery.
-3. Surface mutual cancellation requests, dispute status, participant evidence and activity. Refresh affected records after HTTP 409. Keep frozen contracts readable.
+The client sidebar reuses the authenticated account card, responsive drawer and theme switch. Settings opens the existing two-factor security panel. Overview links to jobs, incoming proposals and contracts. Proposal links open the specific bid on its job.
 
-Operational moderator assignment and the management/admin dashboard are deferred.
+The API supplies negotiation, milestone, cancellation and dispute histories separately. The overview checks the latest round for six eligible bids at a time. A plus sign marks a lower bound while more proposals await checking. The client can check the next batch or refresh the workspace. Proposals awaiting the freelancer are excluded. The attention list previews up to four items from the checked proposals and three recent active contracts. A dispute freezes delivery and cancellation actions.
+
+Progress counts approved execution milestones. The summary shows the first milestone page and omits the progress bar on incomplete plans. Project rows use freelancer initials because the contract response has no freelancer photo or project thumbnail. Protected reads supply the interim contract summary. Responses to deliveries, cancellations and disputes await the participant workspace.
+
+## Remaining Phase 2.5 work
+
+Integrate the freelancer dashboard and build the participant contract workspace for deliveries, revisions, approvals, cancellation decisions and dispute evidence. Operational moderator assignment and the management/admin dashboard are deferred.

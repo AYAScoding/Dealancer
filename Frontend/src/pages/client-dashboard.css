@@ -1,0 +1,54 @@
+.client-shell .workspace-nav{
+  --ink:#f4faf5;
+  --muted:#cee0d5;
+  --line:#355548;
+  --nav:#0b2b20;
+  color:var(--ink);
+  background-color:var(--nav);
+  background-image:linear-gradient(to bottom,var(--nav) 43%,#0b2b20f2 59%,#0b2b20a8 77%,#08271d70 100%),url('/emerald-fold.webp');
+  background-position:center bottom;
+  background-size:100% 100%,auto 58%;
+  background-repeat:no-repeat;
+}
+.client-shell .workspace-nav .nav-link{color:#e6f4ea}.client-shell .workspace-nav .nav-link:hover{background:#234a38}
+.client-shell .workspace-nav .nav-link.active{background:#a7e8c5;color:#103524}.client-shell .nav-profile{border:1px solid #375746;border-radius:12px;padding:12px 8px;margin-bottom:20px}
+.client-shell .workspace-nav a[title=Profile]{margin-top:20px;border-top:1px solid #355548;border-radius:0;padding-top:18px}
+.client-shell .workspace-nav .nav-link{padding-inline:12px;gap:14px;font-weight:500}
+.client-shell .workspace-nav .nav-link.active{font-weight:600}
+.client-shell .workspace-nav .nav-footer{border-top:1px solid var(--line);padding-top:12px}
+@media(min-width:761px){.client-shell.nav-collapsed .workspace-nav .nav-link{padding-inline:0;justify-content:center}}
+.client-shell:has(.client-overview) .workspace-main{position:relative}
+.client-shell:has(.client-overview) .workspace-topbar{position:absolute;right:12px;top:8px;background:transparent;border:0;height:40px;padding:0;z-index:2}
+.client-shell:has(.client-overview) .topbar-leading{display:none}
+.client-shell:has(.client-overview) .workspace-body{padding:0;max-width:none}
+.client-overview{color:var(--ink);min-height:100vh;background:var(--canvas)}
+.cd-hero{position:relative;isolation:isolate;overflow:hidden;padding:clamp(20px,2.4vw,40px) 4%;background:var(--panel)}
+.cd-hero:before,.cd-hero:after{content:"";position:absolute;inset:0 0 0 auto;width:46%;background:url(/workspace.jpg) center 52%/cover;clip-path:polygon(45% 0,100% 0,100% 100%,0 100%);z-index:-1}
+.cd-hero:after{right:23%;width:34%;background-image:url(/emerald-fold.webp);clip-path:polygon(85% 0,100% 0,75% 100%,0 100%,32% 64%,56% 48%)}
+.cd-hero h1,.client-overview h2,.cd-stat strong{font-family:Georgia,"Times New Roman",serif;letter-spacing:-.05em;line-height:1.04;font-weight:500}
+.cd-hero h1{font-size:clamp(43px,3.8vw,66px);margin:0}.cd-hero p{margin:8px 0 16px;max-width:54%}
+.cd-post,.cd-open,.cd-link,.cd-refresh{display:inline-flex;align-items:center;gap:8px;font-weight:600}.cd-post{background:#9eeac0;color:#09291b;border-radius:10px;padding:11px 18px}
+.cd-content{padding:20px 3% 30px;display:grid;gap:22px}.cd-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.cd-stat,.cd-panel,.cd-attention{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px;min-width:0}
+.cd-stat{display:flex;align-items:center;gap:18px;font-weight:600}.cd-stat strong{display:block;font-size:44px;margin-top:3px}
+.cd-icon,.cd-avatar{display:grid;place-items:center;flex:none;border-radius:12px;background:#e4f2df;color:#165136;width:46px;height:46px}.cd-stat .cd-icon svg{width:30px;height:30px;stroke-width:1.5}
+.cd-middle{display:grid;grid-template-columns:minmax(0, .9fr) minmax(0,1.7fr);gap:20px}
+.client-overview h2{font-size:clamp(24px,2vw,35px);margin:0}.cd-heading,.cd-project,.cd-person,.cd-detail,.cd-proposal{display:flex;align-items:center;gap:12px}
+.cd-heading{justify-content:space-between;margin-bottom:12px}.cd-link,.cd-open,.cd-refresh{font-size:12px}.cd-attention{background:var(--subtle);padding:8px}
+.cd-attention h2{margin:8px 8px 18px}.cd-attention>a,.cd-attention>button{display:flex;align-items:center;text-align:left;width:100%;gap:10px;background:var(--panel);border-radius:10px;padding:12px;margin:4px 0}
+.cd-attention span:nth-child(2){flex:1}.cd-attention strong,.cd-person h3,.cd-table strong{font-size:14px;font-weight:650}.client-overview small{display:block;font-size:12px;color:var(--muted)}
+.cd-project,.cd-proposal,.cd-detail{padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap}.cd-person{flex:1 1 155px}.cd-avatar{font-family:Georgia,serif;font-size:22px}.cd-progress{flex:1 1 95px}.cd-progress progress{width:100%;height:7px;display:block;margin-top:5px;accent-color:#147149}
+.cd-open{border:1px solid var(--line);padding:6px 9px;border-radius:8px}.cd-table>a,.cd-table-head{display:grid;grid-template-columns:minmax(0,2fr) minmax(75px,1fr) minmax(75px,1fr) 18px;gap:10px;align-items:center;padding:11px 4px;border-top:1px solid var(--line);font-size:13px}.cd-table-head{border:0;font-size:10px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--muted)}
+.cd-table .status-badge{justify-self:start}.cd-refresh{justify-self:start;color:var(--muted)}.cd-note,.cd-panel>p,.cd-attention>p{padding:18px 4px;color:var(--muted)}.cd-stat:hover,.cd-open:hover,.cd-table>a:hover,.cd-attention>a:hover,.cd-attention>button:hover{background:var(--subtle)}
+[data-theme=dark] .cd-icon,[data-theme=dark] .cd-avatar{color:#c6efd8;background:#274435}
+@media(min-width:761px) and (max-width:1150px){.cd-middle{grid-template-columns:1fr}.cd-attention>a,.cd-attention>button{padding:8px}}
+@media(max-width:760px){.client-shell:has(.client-overview) .workspace-topbar{position:static;background:var(--panel);height:48px;padding:0 12px}.client-shell:has(.client-overview) .topbar-leading{display:flex}.client-overview .cd-hero{padding:20px}.cd-hero p{max-width:65%;font-size:13px}.cd-content{padding:14px;gap:14px}.cd-middle{grid-template-columns:1fr;gap:14px}.cd-stats{gap:6px}.cd-stat{display:block;padding:10px;font-size:12px}.cd-stat .cd-icon{width:30px;height:30px;margin-bottom:8px}.cd-stat .cd-icon svg{width:21px}.cd-stat strong{font-size:31px}.cd-panel{padding:12px}.cd-table>a,.cd-table-head{grid-template-columns:minmax(0,1.5fr) 80px 68px;gap:5px}.cd-table>a>svg{display:none}.cd-table strong{font-size:13px}.cd-project{gap:9px}.cd-person{flex-basis:60%}}
+
+.cd-table>a>:nth-child(2){justify-self:start}
+.cd-progress progress{appearance:none;overflow:hidden;border:none;border-radius:8px;background:var(--line)}
+.cd-progress progress::-webkit-progress-bar{background:var(--line)}
+.cd-progress progress::-webkit-progress-value{background:#08784b;border-radius:8px}
+.cd-progress progress::-moz-progress-bar{background:#08784b;border-radius:8px}
+.client-shell .nav-profile:hover,.client-shell .nav-profile.active{background:#234a38;color:#e6f4ea}
+:root:not([data-theme=dark]) .client-overview{--canvas:#f6f3ed;--panel:#fcfaf7;--subtle:#eeeae1}
+@media(min-width:761px){.cd-hero{padding-block:20px}.cd-hero:before{border-top-left-radius:40%}}

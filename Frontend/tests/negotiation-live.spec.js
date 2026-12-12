@@ -81,6 +81,11 @@ test("two participants negotiate, agree and hire the reviewed version", async ({
   expect(hire.postDataJSON().negotiation_id).toMatch(uuid4);
   expect(hire.postDataJSON().proposal_version_id).toMatch(uuid4);
   await expect(client.getByText("Freelancer hired. Your contract is ready in your workspace.")).toBeVisible();
+  await client.goto("/client/dashboard");
+  await expect(client.locator(".cd-stat strong")).toHaveText(["0","1","0"]);
+  await expect(client.getByText("0 of 2 milestones")).toBeVisible();
+  await button(client,"Open contract").click();
+  await expect(client.getByRole("dialog")).toContainText("Source files, handoff and a walkthrough");
   await client.context().close();
   await freelancer.context().close();
 });

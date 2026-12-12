@@ -13,7 +13,7 @@ Verify current source/configuration before acting; this file records known limit
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.
 - Playwright fixtures mostly intercept APIs: they test frontend flows, not backend permissions, database integrity, email delivery or payments. `two-factor-live.spec.js` is opt-in and creates/deletes a temporary account; run only against a confirmed disposable/local database, never production.
 - Marketplace filtering currently loads the collection before client-side filtering; consider server-side pagination/filtering when volume warrants it. Dashboard counts include paginated results.
-- The delivery and approval API is available. The dashboard still offers manual completion and unilateral cancellation. Both return 409 on active contracts. Mutual cancellation is API-only. A delivery workspace, marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
+- The delivery and approval API is available. The freelancer dashboard still offers manual completion and unilateral cancellation. The client dashboard now opens a read-only contract summary. Both return 409 on active contracts. Mutual cancellation is API-only. A delivery workspace, marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
 
 - Production uploads require malware scanning. Account-view schema inference and enum naming diagnostics remain. See [security requirements](SECURITY.md).
 
