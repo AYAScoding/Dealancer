@@ -11,7 +11,8 @@ Dealancer is a local-first, two-sided freelancing marketplace and a senior softw
 - `Backend/core/core/`: Django settings, root URLs, WSGI/ASGI and Celery configuration.
 - `Backend/core/users/`: UUID/email user, roles, profiles, skill taxonomy, auth/TOTP and profile-photo upload.
 - `Backend/core/jobs/`: jobs, bids, contracts, filters, permissions and hiring notification tasks.
-- PostgreSQL ORM models and committed migrations define the schema. API roots include `/api/auth/`, `/api/jobs/`, `/api/bids/`, `/api/contracts/`, categories and skills; schema/docs are `/api/schema/` and `/api/docs/`.
+- `Backend/core/contracts/` owns execution milestones, submissions, private attachments, reviews, cancellations, disputes and activity. The Contract model and its participant-scoped viewset live in jobs.
+- PostgreSQL ORM models and committed migrations define the schema. API roots include `/api/auth/`, `/api/jobs/`, `/api/bids/`, `/api/contracts/`, nested contract dispute history, `/api/disputes/`, categories and skills; schema/docs are `/api/schema/` and `/api/docs/`.
 
 For UI states, theme behavior, current screens and mock-based frontend coverage, see [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md). It documents frontend details; verify current code before relying on any statement that may have changed.
 
@@ -39,7 +40,7 @@ For existing databases, rehearse schema changes on a separate local copy before 
 
 `Bid` identifies one application. Its current-version pointer permits joined reads of flat API fields and ordered milestones. The original term columns remain synchronized compatibility mirrors. Submission and PATCH publish complete snapshots within the job-locked transaction. PostgreSQL triggers block updates and deletes of snapshot rows and prevent appending milestones to an already published version. The contract stores a protected version reference together with its original accepted-bid link and amount.
 
-Migrations 0006–0008 expand the schema, import one baseline per existing bid, verify and pin existing contracts, then require the pin and protect history. The import timestamp records when the baseline was captured. Earlier revisions and original milestone breakdowns cannot be reconstructed. Run these migrations in a maintenance window with marketplace writers stopped or locked. Rolling back the new tables after live revisions would discard history; use a verified backup when rolling back an upgrade.
+Migrations 0006â€“0008 expand the schema, import one baseline per existing bid, verify and pin existing contracts, then require the pin and protect history. The import timestamp records when the baseline was captured. Earlier revisions and original milestone breakdowns cannot be reconstructed. Run these migrations in a maintenance window with marketplace writers stopped or locked. Rolling back the new tables after live revisions would discard history; use a verified backup when rolling back an upgrade.
 
 ### Negotiation
 

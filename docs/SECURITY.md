@@ -15,7 +15,7 @@ Marketplace routes and payloads use UUID v4 strings in the existing `id` and rel
 
 Open job briefs are discoverable to authenticated users with complete profiles. After a job closes, its owner and freelancers who applied can still read the brief. Each freelancer sees only their own proposal. The client sees proposals only on their own job. Both contract participants can read their contract. Private lookups are scoped before resolving the ID. A wrong-role participant can receive 403, an unrelated caller receives 404, and a stale version on an authorized workflow receives 409.
 
-Apply the same rules to contract milestones, submissions, attachments (including downloads), cancellations and future disputes and payments. Derive participants from stored relationships. Resolve children through the authorized parent and recheck the selected version or round under the shared job lock before writes. Test lists, detail reads, writes and nested actions using known foreign UUIDs.
+Apply the same rules to contract milestones, submissions, attachments (including downloads), cancellations, disputes and future payments. Derive participants from stored relationships. Resolve children through the authorized parent and recheck the selected version or round under the shared job lock before writes. Test lists, detail reads, writes and nested actions using known foreign UUIDs.
 
 ## Credentials and two-factor authentication
 
@@ -33,7 +33,7 @@ Apply the same rules to contract milestones, submissions, attachments (including
 
 ## Profile photos
 
-Reuse `SafePhotoField`: JPG/JPEG/PNG extension allowlist plus actual image decoding, 2 MB and 12-million-pixel limits, single-frame/decompression-bomb checks, metadata stripping, and generated ≤512-pixel JPEG. Never trust browser MIME, filename or validation; reject SVG/HTML. Upload via shared Axios and `FormData` (browser supplies boundary). Save the new photo before deleting the old; clean up after commit, never accept caller filesystem paths, and revoke temporary preview URLs. Treat future private delivery attachments as a separate authorized feature with download/size limits.
+Reuse `SafePhotoField`: JPG/JPEG/PNG extension allowlist plus actual image decoding, 2 MB and 12-million-pixel limits, single-frame/decompression-bomb checks, metadata stripping, and generated ≤512-pixel JPEG. Never trust browser MIME, filename or validation; reject SVG/HTML. Upload via shared Axios and `FormData` (browser supplies boundary). Save the new photo before deleting the old; clean up after commit, never accept caller filesystem paths, and revoke temporary preview URLs. Delivery and dispute files use the private storage and authorized download routes described below.
 
 For multi-worker deployments, Django process-local cache is insufficient for 2FA challenges; use a shared cache with atomic operations. Celery's Redis broker does not configure Django's cache. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for current security limitations.
 

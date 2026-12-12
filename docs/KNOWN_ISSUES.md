@@ -2,11 +2,29 @@
 
 Verify current source/configuration before acting; this file records known limitations, not a substitute for inspection.
 
-## Security and backend
+## Current security and backend limitations
 
 - Django settings contain hardcoded local secrets and DEBUG configuration; configuration hardening/rotation is separate authorized work. TOTP secrets are stored as a plain database field; there is no recovery-code workflow.
 - Default Django cache is process-local and unsuitable for multi-worker 2FA. A deployment needs a shared cache with atomic `add`/`incr`; a Celery/Redis broker does not configure Django's cache.
 - Direct ORM and SQL writes can bypass marketplace services. Run `python manage.py audit_marketplace` from `Backend/core` to inspect historical lifecycle inconsistencies before deciding how to address individual records.
+
+## Frontend and product
+
+- [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.
+- Playwright fixtures mostly intercept APIs: they test frontend flows, not backend permissions, database integrity, email delivery or payments. `two-factor-live.spec.js` is opt-in and creates/deletes a temporary account; run only against a confirmed disposable/local database, never production.
+- Marketplace filtering currently loads the collection before client-side filtering; consider server-side pagination/filtering when volume warrants it. Dashboard counts include paginated results.
+- The delivery and approval API is available. The dashboard still offers manual completion and unilateral cancellation. Both return 409 on active contracts. Mutual cancellation is API-only. A delivery workspace, marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
+
+- Production uploads require malware scanning. Account-view schema inference and enum naming diagnostics remain. See [security requirements](SECURITY.md).
+
+## Documentation and verification cautions
+
+- Treat current source and committed migrations as authoritative. Use [project status](../PROJECT_STATUS.md) for the phase checkpoint.
+- Do not deploy, reintroduce Render configuration, publish data, send real email, or enable external services without explicit request. Do not reset a development database or install dependencies to make checks pass.
+
+## Historical verification records
+
+Each record describes the implementation and test environment at that checkpoint.
 
 ### Phases 1 and 1.5 local verification (2026-12-07)
 
@@ -20,7 +38,7 @@ During test teardown a Celery result object retried its Redis connection after t
 
 ### Phase 2.1A local verification (2026-12-09)
 
-Migrations 0006–0008 succeeded first on a separate PostgreSQL database restored from a development dump, then on development under a marketplace write lock. Both had 10 jobs, 7 imported proposal versions with single milestones, 5 pinned contracts and zero marketplace audit findings. Checksums over all pre-existing job, bid and contract fields matched before and after each migration. The rehearsal copy and temporary archive were removed.
+Migrations 0006â€“0008 succeeded first on a separate PostgreSQL database restored from a development dump, then on development under a marketplace write lock. Both had 10 jobs, 7 imported proposal versions with single milestones, 5 pinned contracts and zero marketplace audit findings. Checksums over all pre-existing job, bid and contract fields matched before and after each migration. The rehearsal copy and temporary archive were removed.
 
 All 39 PostgreSQL backend tests passed, including upgrades from 0005, rejection of an inconsistent contract, snapshot immutability and competing hires. Django system and migration checks passed. The focused Playwright hiring test passed with mocked API responses. The existing submission form creates a single milestone; custom plans are accepted through the API. Legacy PATCH clients that omit a version ID cannot detect another edit made since they last read the proposal.
 
@@ -61,15 +79,3 @@ Migration contracts.0004_disputes ran first on a separate PostgreSQL restore and
 All 99 PostgreSQL backend tests passed. Five dispute races used separate connections to cover duplicate openings, final approval, cancellation approval, competing moderator decisions and new evidence during resolution. All 16 mocked workspace regressions passed. Django checks and migration checks passed. OpenAPI validation covered eight dispute paths, public UUID references and private downloads. Eleven account views still have schema inference diagnostics and enum naming warnings remain.
 
 Disputes are API-only. Grant the dedicated permission explicitly before using moderation. See [Security](SECURITY.md) for private file restrictions and production scanning requirements.
-
-## Frontend and product
-
-- [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.
-- Playwright fixtures mostly intercept APIs: they test frontend flows, not backend permissions, database integrity, email delivery or payments. `two-factor-live.spec.js` is opt-in and creates/deletes a temporary account; run only against a confirmed disposable/local database, never production.
-- Marketplace filtering currently loads the collection before client-side filtering; consider server-side pagination/filtering when volume warrants it. Dashboard counts include paginated results.
-- The delivery and approval API is available. The dashboard still offers manual completion and unilateral cancellation. Both return 409 on active contracts. Mutual cancellation is API-only. A delivery workspace, marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
-
-## Documentation and verification cautions
-
-- Treat current source and committed migrations as authoritative. Root and Frontend READMEs contain outdated setup/roadmap claims; do not infer missing features from them.
-- Do not deploy, reintroduce Render configuration, publish data, send real email, or enable external services without explicit request. Do not reset a development database or install dependencies to make checks pass.

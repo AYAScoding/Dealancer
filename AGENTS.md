@@ -6,10 +6,10 @@ Dealancer is a local-first, two-sided freelancing marketplace and a senior softw
 
 - Inspect `git status` first. Preserve user changes; do not reset, clean, regenerate, or reformat unrelated files. Read only the files and dependencies relevant to the request.
 - Respect scope. Analysis/documentation requests do not authorize app edits, installs, migrations, database changes, deployment, external services, publishing data, or real email. Do not reintroduce Render configuration without an explicit request.
-- Current source and committed migrations are authoritative; root and Frontend READMEs include outdated setup/roadmap claims.
+- Use current source and committed migrations to establish actual behavior. Approved business and security requirements define intended behavior. Report conflicts for approval before changing either the requirement or its enforcement.
 - Prefer small, reviewable workflow changes. Avoid unrelated improvements. Explain consequential business-rule tradeoffs; get approval before major architecture changes or significant dependencies.
 - Follow KISS, YAGNI and pragmatic engineering: choose the simplest reliable solution, design for realistic project scale, and avoid speculative patterns, layers, infrastructure, caching, queues or dependencies. Maintain security and data correctness; prioritize complete features over repeated polish. Optional enhancements need an explicit request. Stop when requirements are met and reasonably verified.
-- Update documentation for meaningful architecture, security or business-rule changes; do not duplicate existing guidance.
+- For each implementation phase, update [project status](PROJECT_STATUS.md) and the affected documentation. Keep the checkpoint concise and link to detailed rules and verification records.
 - For project knowledge, consult only the supplementary document directly relevant to the task. Do not load all docs by default:
   - [Architecture](docs/ARCHITECTURE.md) for system structure and boundaries.
   - [Security](docs/SECURITY.md) for auth, permissions, secrets, uploads, or security-sensitive changes.

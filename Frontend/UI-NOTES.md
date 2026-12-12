@@ -17,7 +17,7 @@
 - Marketplace filters and sorting are functional and stored in the URL. The current implementation loads the collection before filtering; move to server-side pagination/filtering when volume warrants it.
 - The job-detail drawer supports structured proposal submission, revision, negotiation and final hiring. Freelancer proposal rows in the dashboard deep-link to the same drawer. A single delivery follows the flat proposal terms until the freelancer customizes the milestones. Fixed-price allocations are checked in integer cents; hourly plans use deliverables and cumulative due days.
 - Negotiation history loads the newest page first and displays rounds in chronological order. Earlier pages are available on demand. Comparing a counteroffer shows both snapshots, including milestone changes. HTTP 409 refreshes the job and history and requires a fresh decision. Final hiring sends the reviewed version and, for negotiated bids, its eligible agreement ID. A failed hire response is reconciled against the accepted bid and version.
-- Both roles can review their contracts and confirm completion or cancellation through the existing contract endpoints.
+- Both roles can see their contracts. The dashboard still offers legacy completion and cancellation controls. On active contracts these return HTTP 409. Final milestone approval completes the contract. Participants can request mutual cancellation through the API.
 - Proposal submission uses the returned bid instead of creating a temporary fake bid.
 - Public copy does not claim unimplemented payments, verification badges, partner relationships, or live marketplace statistics.
 
@@ -36,7 +36,7 @@ The browser suite uses Microsoft Edge and port 5174. It can start Vite itself or
 
 From the repository root on Windows, run `Backend/env/Scripts/python.exe -B Frontend/tests/support/run_negotiation_live.py` for the integrated proposal workflow. The runner creates a uniquely named local PostgreSQL test database, logs in two synthetic users, serves the SPA on port 5187 and points its shared API client at an isolated Django server. It verifies the pinned contract version, two negotiation rounds and one captured hiring email before dropping the database. Screenshots are written to the live test's directory under `Frontend/test-results/`.
 
-The frontend build and lint passed after the redesign. The fixture suite covers both local-time theme boundaries and the recovery and verification screens.
+Theme fixtures cover the light default and persistence of the selected mode. A saved dark preference applies before React mounts.
 
 ## Profile photos and two-factor authentication
 
@@ -55,11 +55,13 @@ There are no recovery codes in this implementation; users must retain access to 
 `public/project-connection.svg` is original artwork for Dealancer. The workflow section uses `public/workspace.jpg` and is sourced from Unsplash:
 https://images.unsplash.com/photo-1497366754035-f200968a6e72
 
-## Follow-up priorities
-
-1. Verify profile saves and contract transitions with the local backend.
-2. Resolve the remaining authentication lint and dependency-audit findings.
-3. Add server-paginated dashboard summaries as the dataset grows.
-4. Build messaging, reviews, and payments only when their backend workflows are ready; avoid presenting static placeholders as working features.
-
 Hero photography under the [Pexels License](https://www.pexels.com/license/): [web development by cottonbro studio](https://www.pexels.com/photo/6804595/), [data analysis by Nataliya Vaitkevich](https://www.pexels.com/photo/7173026/), and [server engineering by Christina Morillo](https://www.pexels.com/photo/1181354/). The AI category uses an original feedforward neural-network illustration.
+
+
+## Phase 2.5 participant workspace
+
+1. Link the client and freelancer dashboards to their contracts and replace the legacy action buttons with milestone progress and role-appropriate next actions.
+2. Show agreed scope, deadlines, delivery history and private downloads. Let freelancers submit and resubmit work and clients request revisions or approve the current delivery.
+3. Surface mutual cancellation requests, dispute status, participant evidence and activity. Refresh affected records after HTTP 409. Keep frozen contracts readable.
+
+Operational moderator assignment and the management/admin dashboard are deferred.
