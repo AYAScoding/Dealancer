@@ -39,7 +39,7 @@ For multi-worker deployments, Django process-local cache is insufficient for 2FA
 
 ## Cancellation history
 
-Reasons and response comments are private to the two contract participants. Scope every request through the authorized contract, then check the exact pending request and actor under the job lock. Derive identities, status and timestamps on the server. The admin is inspection-only. PostgreSQL prevents edits to original request evidence, changes after resolution and deletion. The participant deciding a request must differ from its requester.
+Reasons and response comments are private to the two contract participants and authorized moderators inspecting an explicitly referenced request. Scope every request through the authorized contract, then check the exact pending request and actor under the job lock. Derive identities, status and timestamps on the server. The admin is inspection-only. PostgreSQL prevents edits to original request evidence, changes after resolution and deletion. The participant deciding a request must differ from its requester.
 
 ## Private delivery files
 
@@ -49,4 +49,12 @@ Set SUBMISSION_MAX_FILE_BYTES (default 26214400), SUBMISSION_MAX_FILES (default 
 
 Production requires malware scanning with quarantine until a clean result, request-size limits before multipart parsing, and storage quotas. This local implementation validates file formats. It does not scan for malware.
 
-Run python manage.py audit_delivery_files during a quiet period. The read-only command lists unreferenced generated names, missing attachment UUIDs and unexpected directories in the dedicated flat storage namespace. A crash or failed cleanup can leave an orphan. In-flight uploads can also appear unreferenced. Recheck findings after uploads finish and investigate before removal. A missing file requires recovery from backup.
+Run python manage.py audit_delivery_files during a quiet period. It covers both delivery and dispute attachments. The read-only command lists unreferenced generated names, missing attachment UUIDs and unexpected directories in the dedicated flat storage namespace. A crash or failed cleanup can leave an orphan. In-flight uploads can also appear unreferenced. Recheck findings after uploads finish and investigate before removal. A missing file requires recovery from backup.
+
+## Dispute access
+
+Grant contracts.moderate_dispute explicitly to a trusted active account or group through Django permissions. The migration assigns no moderators. Staff and superuser flags alone do not authorize the dispute API or dispute admin records. Restrict permission administration to trusted operators. Django admin is inspection-only for disputes, statements and attachments. A moderator who is a contract participant can act as a participant only on that case.
+
+The moderator permission grants case-wide access to the dispute queue, statements, private evidence and explicitly linked delivery or cancellation evidence. It does not expand the general contract queryset. Both participants can read each other's statements and files, including after closure. Only participants can add evidence. Never publish storage keys or serve the private directory through media routes. The upload restrictions, malware scanning requirement and recovery procedure above also apply to dispute files.
+
+The service rechecks permission, nonparticipation and state under the shared job lock. Database triggers protect immutable evidence and verify an independent moderator grant when each transition occurs. Historical decisions remain valid after permission removal. The marketplace audit checks evidence links, actors, event counts, outcomes and attachment metadata. The private file audit checks physical presence separately.

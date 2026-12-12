@@ -54,6 +54,14 @@ Migration contracts.0003_mutual_cancellation ran on a separate PostgreSQL restor
 
 All 87 PostgreSQL tests passed, including simultaneous cancellation requests, final approval versus cancellation, stale responses, partial approvals and rollback. All 16 mocked Playwright workspace regressions passed. DRF tests exercised the new API. Django system and migration checks passed. OpenAPI validation covered the cancellation UUIDs, paginated history and withdrawal operation. Schema inference diagnostics for 11 account views and enum naming warnings remain.
 
+### Phase 2.4B local verification (2026-12-11)
+
+Migration contracts.0004_disputes ran first on a separate PostgreSQL restore and then on development. The original columns of all 12 marketplace tables retained matching checksums. No disputes, evidence or moderator assignments were created. The marketplace audit found zero inconsistencies across 10 jobs. The private file audit reported zero orphaned or missing files and zero unexpected directories. Development had no attachment rows. Private file behavior was tested with temporary files.
+
+All 99 PostgreSQL backend tests passed. Five dispute races used separate connections to cover duplicate openings, final approval, cancellation approval, competing moderator decisions and new evidence during resolution. All 16 mocked workspace regressions passed. Django checks and migration checks passed. OpenAPI validation covered eight dispute paths, public UUID references and private downloads. Eleven account views still have schema inference diagnostics and enum naming warnings remain.
+
+Disputes are API-only. Grant the dedicated permission explicitly before using moderation. See [Security](SECURITY.md) for private file restrictions and production scanning requirements.
+
 ## Frontend and product
 
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.

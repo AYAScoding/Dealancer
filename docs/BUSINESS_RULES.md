@@ -16,7 +16,7 @@ These are intended invariants for future changes, not claims that all legacy cod
 - Only freelancers may submit proposals, only to open jobs, never their own. Edits cannot reassign jobs or bypass bid lifecycle. Derive ownership from `request.user`; status, accepted bid and contract amount are server-controlled.
 - States: jobs `OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`; bids `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`; contracts `ACTIVE`, `COMPLETED`, `CANCELLED`. Terminal records must not silently reopen.
 - Hiring must atomically accept the selected pending bid, reject other pending bids, move the job to `IN_PROGRESS` and create exactly one matching contract at the accepted amount. Lock and recheck competing rows inside `transaction.atomic()` using `select_for_update()`; return a controlled conflict for stale requests. An atomic block or `get_or_create()` alone does not ensure competing hires are safe.
-- Keep linked job/contract transitions consistent within one transaction. Cancelling an active contract requires both participants' consent. Only approval of the last outstanding milestone completes a contract and its job.
+- Keep linked job/contract transitions consistent within one transaction. An active contract can be cancelled by mutual consent or an independent moderator's dispute ruling. Only approval of the last outstanding milestone completes a contract and its job.
 - Queue hiring email/notifications after commit, preferably using `transaction.on_commit`. A queue failure must not report a committed hire as failed; tasks should be retry-safe and observable.
 - Keep database uniqueness and foreign keys as well as serializer checks. Add constraints/migrations with focused tests and assess existing rows first. Use historical models in data migrations and plan rollback/data preservation. Review cascades before deleting users/jobs/bids linked to contracts; do not erase marketplace history to clear a constraint.
 
@@ -59,7 +59,7 @@ Legacy CLOSED_WITH_CONTRACT and CANCELLED_WITH_CONTRACT rows describe historical
 
 ## Deliveries and reviews (Phase 2.3)
 
-The assigned freelancer submits a description and optional links or private files. Each milestone starts OPEN. A first submission creates version 1 and moves the milestone to SUBMITTED. Late delivery is allowed. Only the contract client can review the latest version, once. REQUEST_REVISION requires a nonblank comment and moves the milestone to REVISION_REQUESTED. A resubmission must name that exact prior submission and creates the next immutable version. There is no revision-round limit.
+The assigned freelancer submits a description and optional links or private files. Each milestone starts OPEN. A first submission creates version 1 and moves the milestone to SUBMITTED. Late delivery is allowed. The contract client normally reviews the latest version. A dispute ruling can also issue that review. Each version receives at most one review. REQUEST_REVISION requires a nonblank comment and moves the milestone to REVISION_REQUESTED. A resubmission must name that exact prior submission and creates the next immutable version. There is no revision-round limit.
 
 APPROVE makes the milestone APPROVED. When every milestone in the pinned plan is approved, the same transaction completes the job and contract. Both manual completion endpoints return 409. Terminal contracts are read-only.
 
@@ -67,8 +67,23 @@ Stale submissions, duplicate reviews and closed-contract writes return 409. The 
 
 ## Mutual cancellation (Phase 2.4A)
 
-Either participant may request cancellation of an active contract with a nonblank reason. One request may be PENDING at a time. Work, deadlines, submissions and reviews continue. Only the requester can withdraw. Only the other participant may approve or decline, with an optional response comment. WITHDRAWN and DECLINED leave the contract active. A later request has a fresh UUID and cannot be resolved through an earlier request.
+Either participant may request cancellation of an active, undisputed contract with a nonblank reason. One request may be PENDING at a time. Work, deadlines, submissions and reviews continue. Only the requester can withdraw. Only the other participant may approve or decline, with an optional response comment. WITHDRAWN and DECLINED leave the contract active. A later request has a fresh UUID and cannot be resolved through an earlier request.
 
 Approval changes the request to APPROVED, cancels the contract and job, and closes OPEN, SUBMITTED and REVISION_REQUESTED milestones as CANCELLED_WITH_CONTRACT. Approved milestones, submissions, files and reviews remain intact. The linked CANCELLED activity records the approving participant. If final milestone approval wins the job lock first, completion makes the pending request OBSOLETE with no responder. The final reviewer triggers that activity. The losing operation receives 409.
 
 The old contract cancellation action and job status change both return 409 for hired work. The owner can still cancel an open job before hiring. Historical cancellations retain their original evidence without retroactive consent records.
+
+## Dispute resolution (Phase 2.4B)
+
+Either participant can open a dispute on an active contract. Reasons are CANCELLATION, EXCESSIVE_REVISIONS, SCOPE_VIOLATION, DELIVERY_QUALITY, INACTIVITY and OTHER. The opening description is required. An optional milestone pins its latest submission at opening. An optional cancellation reference identifies the request being discussed. Any pending cancellation becomes OBSOLETE immediately, even when the discussion concerns another request. Resuming work requires a fresh cancellation request for any later mutual cancellation.
+
+One OPEN or UNDER_REVIEW dispute freezes submissions, reviews and cancellation actions across the contract. Work remains readable. Both participants may submit statements and private attachments until resolution. Deadlines retain their agreed timestamps. An independent moderator starts review, then an independent moderator issues a written decision. The two moderators may differ. The exact latest evidence must be acknowledged when resolving.
+
+| Decision | Effect |
+| --- | --- |
+| RESUME | Lift the freeze and keep milestone states unchanged. |
+| REQUIRE_REVISION | Record a revision review with the explanation on the pinned, current, unreviewed submission. |
+| APPROVE_SUBMISSION | Approve that same eligible submission. The last approval completes the job and contract. |
+| CANCEL | Cancel the job and contract and close unfinished milestones. Preserve approved work and all evidence. |
+
+The ruling records the actual moderator as reviewer. A previously reviewed version cannot be reviewed again. If there is no eligible submission, the available outcomes are RESUME and CANCEL. RESOLVED disputes remain readable and immutable. No financial, refund or appeal action follows a decision.

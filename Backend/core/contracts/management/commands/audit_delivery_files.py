@@ -1,13 +1,14 @@
 import re
+from itertools import chain
 
 from django.core.files.storage import storages
 from django.core.management.base import BaseCommand
 
-from contracts.models import SubmissionAttachment
+from contracts.models import DisputeAttachment, SubmissionAttachment
 
 
 class Command(BaseCommand):
-    help = "Compare private delivery objects to attachment metadata without modifying either."
+    help = "Compare private delivery and dispute objects to attachment metadata without modifying either."
 
     def handle(self, *args, **options):
         storage = storages["deliveries"]
@@ -18,7 +19,9 @@ class Command(BaseCommand):
         # The delivery backend uses a dedicated flat namespace of generated keys.
         stored = set(files)
         missing = 0
-        for key, public_id in SubmissionAttachment.objects.values_list("storage_key", "public_id").iterator():
+        metadata = (model.objects.values_list("storage_key", "public_id").iterator()
+                    for model in (SubmissionAttachment, DisputeAttachment))
+        for key, public_id in chain.from_iterable(metadata):
             if key in stored:
                 stored.remove(key)
             else:

@@ -17,11 +17,17 @@ def locked_contract(actor, parent):
     job = lock_job(parent.job_id)
     contract = get_object_or_404(Contract, pk=parent.pk, job=job)
     if actor.pk not in (contract.client_id, contract.freelancer_id):
-        raise PermissionDenied("Only contract participants may manage cancellation.")
+        raise PermissionDenied("Only contract participants may perform this action.")
     return job, contract
 
 
 def require_active(job, contract):
+    if contract.disputes.exclude(status="RESOLVED").exists():
+        raise MarketplaceConflict("This contract is frozen until its dispute is resolved.")
+    require_in_progress(job, contract)
+
+
+def require_in_progress(job, contract):
     if contract.status != Contract.Status.ACTIVE or job.status != Job.Status.IN_PROGRESS:
         raise MarketplaceConflict("This contract is no longer active.")
 
@@ -65,14 +71,7 @@ def respond(actor, parent, request_id, *, decision, comment=""):
             kind = Kind.CANCELLATION_DECLINED
         elif decision == "APPROVE":
             resolve(item, Status.APPROVED, actor, comment)
-            contract.status = Contract.Status.CANCELLED
-            contract.save(update_fields=["status", "updated_at"])
-            job.status = Job.Status.CANCELLED
-            job.save(update_fields=["status", "updated_at"])
-            contract.execution_milestones.filter(status__in=[
-                ContractMilestone.Status.OPEN, ContractMilestone.Status.SUBMITTED,
-                ContractMilestone.Status.REVISION_REQUESTED,
-            ]).update(status=ContractMilestone.Status.CANCELLED_WITH_CONTRACT)
+            cancel_locked(job, contract)
             kind = Kind.CANCELLED
         else:
             raise ValueError("Unknown cancellation decision.")
@@ -80,8 +79,20 @@ def respond(actor, parent, request_id, *, decision, comment=""):
     return item
 
 
+def cancel_locked(job, contract):
+    """Caller holds the job lock and has recorded mutual consent or a moderator decision."""
+    contract.status = Contract.Status.CANCELLED
+    contract.save(update_fields=["status", "updated_at"])
+    job.status = Job.Status.CANCELLED
+    job.save(update_fields=["status", "updated_at"])
+    contract.execution_milestones.filter(status__in=[
+        ContractMilestone.Status.OPEN, ContractMilestone.Status.SUBMITTED,
+        ContractMilestone.Status.REVISION_REQUESTED,
+    ]).update(status=ContractMilestone.Status.CANCELLED_WITH_CONTRACT)
+
+
 def obsolete_pending(contract, actor):
-    """Called only inside final approval, after completion and under the job lock."""
+    """Retire the pending request on final approval or dispute opening under the job lock."""
     item = contract.cancellation_requests.filter(status=Status.PENDING).first()
     if item:
         resolve(item, Status.OBSOLETE)

@@ -57,7 +57,7 @@ Upgrade the database, backend and frontend together. Old numeric bookmarks and c
 
 ## Contract execution
 
-The contracts app owns execution milestones, submission versions, attachments, reviews, cancellation requests and activity. Contract, hiring and the participant-scoped contract viewset remain in jobs. Hiring pins the proposal, creates the contract and copies every source milestone in the existing job-locked transaction. Cancellation and final approval share the same job lock as hiring. PostgreSQL enforces a unique source, a unique position per contract, immutable terms and public identity, and prevents deletion. The admin is inspection-only.
+The contracts app owns execution milestones, submission versions, attachments, reviews, cancellation requests, disputes, evidence and activity. Contract, hiring and the participant-scoped contract viewset remain in jobs. Hiring pins the proposal, creates the contract and copies every source milestone in the existing job-locked transaction. Cancellation and final approval share the same job lock as hiring. PostgreSQL enforces a unique source, a unique position per contract, immutable terms and public identity, and prevents deletion. The admin is inspection-only.
 
 Participant reads use GET /api/contracts/{contract_uuid}/milestones/ (50 per page, position order) and GET /api/contracts/{contract_uuid}/milestones/{milestone_uuid}/. The contract is resolved within the caller's queryset before the child is looked up. Each item includes its public id, contract and source_milestone UUIDs, agreed text and allocation, position, deadline, status and deadline_state. Deadline state is UPCOMING, OVERDUE, UNKNOWN or CLOSED. The existing contract response still returns the hired proposal's milestones in its original shape.
 
@@ -98,3 +98,24 @@ Reason and comment each allow up to 5,000 characters. The response includes id, 
 The cancellation service in contracts/cancellations.py takes the same job row lock as review and hiring, then reloads the contract and checks the exact request. A resolution, all affected statuses and activity commit together. Final approval expires any pending request inside the completion transaction. See [business rules](BUSINESS_RULES.md) for outcomes.
 
 Migration contracts.0003_mutual_cancellation preserves prior activity and adds no historical requests. The partial unique constraint prevents duplicate pending requests. PostgreSQL protects request history and requires approval before an active contract can be cancelled. The marketplace audit checks participants, parent status and linked events in the same snapshot as delivery evidence. Stop old writers during upgrade. Once new events exist, use a verified backup for rollback because the previous schema cannot represent them.
+
+## Dispute API
+
+Participants open cases and read contract history through /api/contracts/{contract_uuid}/disputes/. POST accepts reason, description (up to 10,000 characters), optional milestone_id and optional cancellation_request_id. GET returns paginated history. GET /api/disputes/ returns the caller's cases or the authorized moderator queue. Lists are newest first, 20 per page.
+
+All paths below start at /api/disputes/{dispute_uuid}/. Every resource identifier is a public UUID.
+
+| Method and path | Behavior |
+| --- | --- |
+| GET the dispute root | Case, participants, referenced cancellation, milestone and pinned submission when present |
+| GET or POST statements/ | List evidence or add text (up to 10,000 characters) and optional repeated multipart files |
+| GET statements/{statement_uuid}/attachments/{attachment_uuid}/download/ | Download evidence through its parent statement |
+| GET submissions/{submission_uuid}/attachments/{attachment_uuid}/download/ | Download a file on the pinned submission only |
+| POST start-review/ | Move OPEN to UNDER_REVIEW, no body |
+| POST resolve/ | Send resolution and nonblank explanation (up to 4,000 characters). Include latest_statement_id when evidence exists. Submission decisions require submission_id and version. |
+
+Creation returns 201. Moderator actions return 200. Malformed input returns 400, an unauthorized action on a visible case returns 403, hidden or mismatched resources return 404, and stale or frozen operations return 409. Refresh the case and newest statement before retrying.
+
+The dispute service locks the job before reloading the contract or case. Resolution records the moderator's authority before invoking the shared locked review or cancellation logic. Status changes, evidence metadata and activity commit in one transaction. Competing final approvals, cancellations and disputes recheck eligibility after acquiring the lock. A new statement invalidates an older decision request. Private files use the existing staging and cleanup policy.
+
+Migration contracts.0004_disputes adds no historical disputes. It extends the existing PostgreSQL delivery and cancellation checks to recognize the recorded moderator decision. Apply with old writers stopped. Back up the database and private files before upgrade. Once evidence exists, reverting to the old schema would lose it.

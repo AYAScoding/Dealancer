@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from jobs.models import Contract, Job
 from jobs.services import MarketplaceConflict, lock_job
-from .cancellations import obsolete_pending
+from .cancellations import obsolete_pending, require_active
 from .models import ContractActivity, ContractMilestone, SubmissionAttachment, SubmissionReview
 from .storage import discard_uploads, save_uploads
 
@@ -17,8 +17,7 @@ def locked_execution(actor, parent, milestone_id, role):
     if actor.role != role or actor.pk != participant:
         raise PermissionDenied("This action belongs to the other contract participant.")
     milestone = get_object_or_404(contract.execution_milestones, public_id=milestone_id)
-    if contract.status != Contract.Status.ACTIVE or job.status != Job.Status.IN_PROGRESS:
-        raise MarketplaceConflict("This contract is no longer active.")
+    require_active(job, contract)
     return job, contract, milestone
 
 
@@ -61,14 +60,17 @@ def submit(actor, parent, milestone_id, *, description, links, files, previous_s
 def review(actor, parent, milestone_id, submission_id, *, version, decision, comment):
     job, contract, milestone = locked_execution(actor, parent, milestone_id, "CLIENT")
     submission = get_object_or_404(milestone.submissions, public_id=submission_id)
-    if (milestone.status != "SUBMITTED" or submission.version != version
-            or milestone.submissions.filter(version__gt=version).exists() or hasattr(submission, "review")):
-        raise MarketplaceConflict("Only the latest unreviewed submission can be reviewed.")
+    return review_locked(actor, job, contract, milestone, submission, version, decision, comment)
+
+
+def review_locked(actor, job, contract, milestone, submission, version, decision, comment, *, dispute=None):
+    """Participant review or a recorded moderator ruling, inside the caller's job-locked transaction."""
+    require_current(milestone, submission, version)
     result = SubmissionReview.objects.create(submission=submission, reviewer=actor, decision=decision, comment=comment)
     approved = decision == SubmissionReview.Decision.APPROVE
     milestone.status = ContractMilestone.Status.APPROVED if approved else ContractMilestone.Status.REVISION_REQUESTED
     milestone.save(update_fields=["status"])
-    contract.activities.create(actor=actor, submission=submission, kind=milestone.status)
+    contract.activities.create(actor=actor, submission=submission, kind=milestone.status, dispute=dispute)
     if approved and not contract.execution_milestones.exclude(status="APPROVED").exists():
         if contract.execution_milestones.count() != contract.hired_version.milestones.count():
             raise MarketplaceConflict("The execution plan is incomplete.")
@@ -77,5 +79,11 @@ def review(actor, parent, milestone_id, submission_id, *, version, decision, com
         job.status = Job.Status.COMPLETED
         job.save(update_fields=["status", "updated_at"])
         obsolete_pending(contract, actor)
-        contract.activities.create(actor=actor, kind=ContractActivity.Kind.COMPLETED)
+        contract.activities.create(actor=actor, kind=ContractActivity.Kind.COMPLETED, dispute=dispute)
     return result
+
+
+def require_current(milestone, submission, version):
+    if (milestone.status != "SUBMITTED" or submission.version != version
+            or milestone.submissions.filter(version__gt=version).exists() or hasattr(submission, "review")):
+        raise MarketplaceConflict("Only the latest unreviewed submission can be reviewed.")

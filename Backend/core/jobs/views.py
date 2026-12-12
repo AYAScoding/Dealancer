@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from drf_spectacular.utils import extend_schema
 from contracts.serializers import ContractMilestoneSerializer
-from contracts.views import CancellationActions, DeliveryActions
+from contracts.views import CancellationActions, DeliveryActions, DisputeActions
 from . import negotiations
 from django.db.models import Count, Exists, OuterRef, Q
 from django.db import transaction
@@ -225,7 +225,7 @@ class MilestonePagination(PageNumberPagination):
     page_size = 50
 
 
-class ContractViewSet(CancellationActions, DeliveryActions, PublicResourceLookup, viewsets.ReadOnlyModelViewSet):
+class ContractViewSet(DisputeActions, CancellationActions, DeliveryActions, PublicResourceLookup, viewsets.ReadOnlyModelViewSet):
     serializer_class = ContractSerializer
     permission_classes = [permissions.IsAuthenticated, IsProfileComplete]
 
