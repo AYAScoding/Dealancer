@@ -1,6 +1,8 @@
 # --- Backend (Django) ---
 __pycache__/
-*.py[cod]
+*.pyc
+*.pyo
+*.pyd
 *$py.class
 Backend/env/
 Backend/core/db.sqlite3
