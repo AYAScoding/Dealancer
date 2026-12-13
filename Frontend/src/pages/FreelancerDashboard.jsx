@@ -1,8 +1,7 @@
 import { useContext, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, BriefcaseBusiness, CalendarDays, ChevronRight, Layers, RefreshCw } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
-import ContractSummary from "../components/ContractSummary";
 import { Alert, LoadingState, StatusBadge } from "../components/ui";
 import api from "../services/api";
 import { apiError, getCollection } from "../services/collections";
@@ -79,8 +78,8 @@ function DashboardContent({data, update, user, tab, select}) {
   for (const c of active) {
     const plan = projects[c.id];
     if (!plan) continue;
-    const notice = (list, label, priority, title=c.job_title, due=Infinity) =>
-      list.push({label, priority, title, due, contract:c});
+    const notice = (list, label, priority, title=c.job_title, due=Infinity, milestone) =>
+      list.push({label, priority, title, due, milestone, contract:c});
     if (plan.dispute) notice(attention,"Review dispute case",3);
     else if (plan.pending && plan.pending.requester_id !== user.id) notice(attention,"Respond to cancellation request",2);
     for (const m of plan.milestones) {
@@ -88,10 +87,10 @@ function DashboardContent({data, update, user, tab, select}) {
       const due = m.deadline ? Date.parse(m.deadline) : NaN;
       if (due <= now + week) dates.push({c,m,due,frozen:!!plan.dispute});
       if (plan.dispute) continue;
-      if (m.status === "SUBMITTED") notice(waiting,"Awaiting client review",5,m.title,due);
-      else if (due < now) notice(attention,"Overdue delivery",0,m.title,due);
-      else if (m.status === "REVISION_REQUESTED") notice(attention,"Revision requested",1,m.title,due);
-      else if (due <= now + week) notice(attention,"Upcoming delivery",4,m.title,due);
+      if (m.status === "SUBMITTED") notice(waiting,"Awaiting client review",5,m.title,due,m.id);
+      else if (due < now) notice(attention,"Overdue delivery",0,m.title,due,m.id);
+      else if (m.status === "REVISION_REQUESTED") notice(attention,"Revision requested",1,m.title,due,m.id);
+      else if (due <= now + week) notice(attention,"Upcoming delivery",4,m.title,due,m.id);
     }
   }
   for (const bid of pending) {
@@ -121,13 +120,13 @@ function DashboardContent({data, update, user, tab, select}) {
   const noticeRow = (n,i) => {
     const body = <><span><strong>{n.title}</strong><small>{n.label}</small></span><ChevronRight size={16}/></>;
     return n.bid ? <Link key={i} to={proposalUrl(n.bid)}>{body}</Link> :
-      <button key={i} onClick={()=>select(n.contract)}>{body}</button>;
+      <button key={i} onClick={()=>select(n.contract,n.milestone)}>{body}</button>;
   };
   return <div className="cd-content">
     {tab === "contracts" ? <section className="cd-panel">{data.contracts.map(project)}{!data.contracts.length && <p>No contracts yet.</p>}</section> :
       tab === "proposals" ? <section className="cd-panel">{proposalRows(data.bids)}</section> :
       tab === "deadlines" ? <section className="cd-panel"><h2>Overdue and next seven days</h2>
-        {dates.map(({c,m,due,frozen})=><button className="fw-date" key={c.id + m.id} onClick={()=>select(c)}>
+        {dates.map(({c,m,due,frozen})=><button className="fw-date" key={c.id + m.id} onClick={()=>select(c,m.id)}>
           <span><strong>{m.title}</strong><small>{c.job_title} · {m.status.toLowerCase().replaceAll("_"," ")}{frozen && " · Dispute open"}</small></span>
           <span>{due < now && "Overdue · "}{dateLabel(due)}</span></button>)}
         {!dates.length && <p>No known deadlines in this period for the milestones checked.</p>}</section> : <>
@@ -154,14 +153,15 @@ export default function FreelancerDashboard() {
   const [params] = useSearchParams();
   const tab = params.get("tab") === "work" ? "proposals" : params.get("tab");
   const [data,setData] = useState(null), [error,setError] = useState(""), [attempt,retry] = useState(0);
-  const [selected,select] = useState(null);
+  const navigate = useNavigate();
+  const select = (contract, milestone) => navigate(`/contracts/${contract.id}` + (milestone ? `?milestone=${milestone}` : ""));
   useEffect(()=>{
     const controller = new AbortController();
     loadDashboard(controller.signal).then(result=>{if (!controller.signal.aborted) setData(result);})
       .catch(e=>{if (!controller.signal.aborted) setError(apiError(e));});
     return ()=>controller.abort();
   },[user.id,attempt]);
-  function refresh(){setError("");setData(null);select(null);retry(n=>n+1);}
+  function refresh(){setError("");setData(null);retry(n=>n+1);}
   return <main className="client-overview freelancer-overview"><header className="cd-hero"><div>
     <h1>{{contracts:"Contracts",proposals:"My proposals",deadlines:"Deadlines"}[tab] || "Your workspace."}</h1>
     <p>Track deadlines, respond to clients and keep your work moving.</p>
@@ -170,6 +170,5 @@ export default function FreelancerDashboard() {
     {data ? <><DashboardContent data={data} update={setData} user={user} tab={tab} select={select}/>
       <button className="cd-refresh fw-refresh" onClick={refresh}><RefreshCw size={14}/>Refresh workspace</button></> :
       error ? <Alert>{error} <button onClick={refresh}>Retry</button></Alert> : <LoadingState cards/>}
-    {selected && <ContractSummary contract={selected} details={data.projects[selected.id]} participant={selected.client} close={()=>select(null)}/>}
   </main>;
 }

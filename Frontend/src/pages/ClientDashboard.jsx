@@ -1,12 +1,11 @@
 import { useContext, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, BriefcaseBusiness, ChevronRight, FileText, Handshake, Layers, Package, RefreshCw } from "lucide-react";
 import { Alert, LoadingState, StatusBadge } from "../components/ui";
 import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
 import { apiError } from "../services/collections";
 import "./client-dashboard.css";
-import ContractSummary from "../components/ContractSummary";
 import { projectDetails } from "../services/contractDetails";
 
 const home = "/client/dashboard";
@@ -47,7 +46,8 @@ export default function ClientDashboard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
-  const [selected, select] = useState(null);
+  const navigate = useNavigate();
+  const select = (contract, milestone) => navigate(`/contracts/${contract.id}` + (milestone ? `?milestone=${milestone}` : ""));
   useEffect(() => {
     const controller = new AbortController();
     overview(controller.signal).then(result => { if (!controller.signal.aborted) setData(result); })
@@ -69,7 +69,7 @@ export default function ClientDashboard() {
       setChecking(false);
     }
   }
-  function refresh() { setCheckError(""); select(null); setError(""); setData(null); retry(attempt + 1); }
+  function refresh() { setCheckError("");  setError(""); setData(null); retry(attempt + 1); }
   const link = (tab, text) => <Link className="cd-link" to={home + "?tab=" + tab}>{text} <ArrowUpRight size={15}/></Link>;
   const jobRows = jobs => <div className="cd-table"><div className="cd-table-head"><span>Job title</span><span>Status</span><span>Proposals</span></div>
     {jobs.map(j => <Link key={j.id} to={`/jobs/${j.id}`}><strong>{j.title}</strong><StatusBadge status={j.status}/><span>{j.bid_count} {j.bid_count === 1 ? "proposal" : "proposals"}</span><ChevronRight size={17}/></Link>)}
@@ -89,7 +89,7 @@ export default function ClientDashboard() {
       if (d.dispute) notices.push({label:"Review dispute case", text:c.job_title, icon:FileText, contract:c});
       else {
         for (const m of d.milestones.filter(m => m.status === "SUBMITTED"))
-          notices.push({label:"Delivery awaiting review", text:m.title, icon:Package, contract:c});
+          notices.push({label:"Delivery awaiting review", text:m.title, milestone:m.id, icon:Package, contract:c});
         if (d.pending && d.pending.requester_id !== user.id)
           notices.push({label:"Cancellation response needed", text:c.job_title, icon:RefreshCw, contract:c});
       }
@@ -109,9 +109,9 @@ export default function ClientDashboard() {
       <div className="cd-stats">{[[BriefcaseBusiness,"Open jobs",data.jobs.filter(j=>j.status==="OPEN").length,data.moreJobs,"work"],
         [FileText,"Active contracts",data.active.length,data.moreContracts,"contracts"],[Layers,"Proposals to review",data.decisions.length,data.moreBids || data.remaining.length > 0,"proposals"]]
         .map(([Icon,label,count,partial,dest])=><Link className="cd-stat" key={label} to={home+"?tab="+dest}><span className="cd-icon"><Icon/></span><div>{label}<strong>{count}{partial ? "+" : ""}</strong></div></Link>)}</div>
-      <div className="cd-middle"><section className="cd-attention"><h2>Needs your attention</h2>{notices.slice(0,4).map(({label,text,icon:Icon,contract,bid},i)=>{
+      <div className="cd-middle"><section className="cd-attention"><h2>Needs your attention</h2>{notices.slice(0,4).map(({label,text,icon:Icon,contract,bid,milestone},i)=>{
         const body=<><span className="cd-icon"><Icon size={22}/></span><span><strong>{label}</strong><small>{text}</small></span><ChevronRight size={16}/></>;
-        return bid ? <Link key={i} to={proposalPath(bid)}>{body}</Link> : <button key={i} onClick={()=>select(contract)}>{body}</button>;
+        return bid ? <Link key={i} to={proposalPath(bid)}>{body}</Link> : <button key={i} onClick={()=>select(contract,milestone)}>{body}</button>;
       })}{!notices.length && <p>No decisions pending in the projects shown.</p>}</section>
       <section className="cd-panel"><div className="cd-heading"><h2>Active projects</h2>{link("contracts","View all contracts")}</div>
       {data.active.slice(0,3).map(project)}{!data.active.length && <p>Your active contracts will appear here after hiring.</p>}</section></div>
@@ -120,6 +120,5 @@ export default function ClientDashboard() {
     {data.remaining.length > 0 && <div><small>{data.remaining.length} incoming proposals still need a decision-state check.</small>
       <button className="cd-link" disabled={checking} onClick={checkMore}>{checking ? "Checking..." : "Check more proposals"}</button></div>}
     {checkError && <Alert>{checkError}</Alert>}</div>}
-    {selected && <ContractSummary contract={selected} details={data.projects[selected.id]} close={()=>select(null)}/>}
   </main>;
 }

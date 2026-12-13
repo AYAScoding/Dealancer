@@ -64,7 +64,7 @@ The client sidebar reuses the authenticated account card, responsive drawer and 
 
 The API supplies negotiation, milestone, cancellation and dispute histories separately. The overview checks the latest round for six eligible bids at a time. A plus sign marks a lower bound while more proposals await checking. The client can check the next batch or refresh the workspace. Proposals awaiting the freelancer are excluded. The attention list previews up to four items from the checked proposals and three recent active contracts. A dispute freezes delivery and cancellation actions.
 
-Progress counts approved execution milestones. The summary shows the first milestone page and omits the progress bar on incomplete plans. Project rows use freelancer initials because the contract response has no freelancer photo or project thumbnail. Protected reads supply the interim contract summary. Responses to deliveries, cancellations and disputes await the participant workspace.
+Progress counts approved execution milestones. The summary shows the first milestone page and omits the progress bar on incomplete plans. Project rows use freelancer initials because the contract response has no freelancer photo or project thumbnail. Open contract leads to the shared, participant-scoped workspace. Delivery, cancellation and dispute decisions remain API-only.
 
 ## Freelancer overview (Phase 2.5B)
 
@@ -72,8 +72,10 @@ Active contracts include disputed work. Pending proposals use bid status indepen
 
 The initial preview checks three active contracts and four pending proposals. Load more details checks another batch, then additional milestone pages. A plus sign marks a partial deadline count. Incomplete milestone plans show a coverage message in place of progress. Refresh the workspace to reconcile changes made elsewhere.
 
-Conditions awaiting the freelancer link to the proposal. Counteroffers awaiting the client appear under Awaiting client. An agreed proposal still requires client hiring. Disputed contracts expose case context and deadlines. The shared drawer is read-only.
+Conditions awaiting the freelancer link to the proposal. Counteroffers awaiting the client appear under Awaiting client. An agreed proposal still requires client hiring. Disputed contracts expose case context and deadlines. Milestone attention items link to the corresponding execution milestone in the workspace.
 
-## Remaining Phase 2.5 work
+## Participant contract workspace
 
-Build the participant contract workspace for deliveries, revisions, approvals, cancellation decisions and dispute evidence. Operational moderator assignment and the management/admin dashboard are deferred.
+The participant workspace at `/contracts/:id` opens execution milestones in agreed order. The `milestone` query parameter selects a milestone, including on mobile. Agreement shows the pinned plan and links to the job brief. Activity pages through recorded events, newest first. The contract payload omits a separate pricing-model field. Its immutable original plan identifies the model through the allocation rule: fixed-price milestones all have amounts, including zero, and hourly milestones all have null amounts. An absent or inconsistent plan displays an unavailable pricing model. The contract header and milestone allocations preserve cents. Empty or incomplete execution data does not produce a percentage.
+
+Delivery, revision, approval, cancellation and dispute mutation interfaces remain future work. Operational moderator assignment and the management/admin dashboard are deferred.

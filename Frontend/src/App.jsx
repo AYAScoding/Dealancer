@@ -18,6 +18,7 @@ import Register from "./pages/Register";
 import VerifyEmail from "./pages/VerifyEmail";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import ContractWorkspace from "./pages/ContractWorkspace";
 import ClientDashboard from "./pages/ClientDashboard";
 import FreelancerDashboard from "./pages/FreelancerDashboard";
 import JobMarketplace from "./pages/JobMarketplace";
@@ -98,6 +99,7 @@ function App() {
                   </div>
                 }
               />
+              <Route path="/contracts/:id" element={<ContractWorkspace />} />
               <Route path="/jobs/:id" element={<JobDetail />} />
             </Route>
           </Route>

@@ -56,6 +56,7 @@ async function fixture(page, role = "FREELANCER", options = {}) {
           status: "ACTIVE",
           estimated_days: 12,
           bid_cover_letter: bid.cover_letter,
+          milestones: bid.milestones,
         },
       ]
     : [];
@@ -123,6 +124,8 @@ async function fixture(page, role = "FREELANCER", options = {}) {
       {id:ids.version,title:"Initial concept",status:"APPROVED"}, {id:ids.round,title:"Design review",status:"APPROVED"},
       {id:ids.counter,title:"Final handoff",status:path.includes(ids.contract) ? "SUBMITTED" : "OPEN"}]};
     else if (path.match(/^\/contracts\/[^/]+\/(cancellations|disputes)\/$/)) data = {count:0,results:[]};
+    else if (contracts.some(c=>path === `/contracts/${c.id}/`)) data = contracts.find(c=>path === `/contracts/${c.id}/`);
+    else if (path.endsWith("/activity/")) data = {count:0,results:[]};
     else if (path === "/contracts/") data = contracts;
     else if (path === "/categories/") data = [category];
     else if (path === "/skills/") data = [{ id: 1, name: "React", category }];
@@ -298,7 +301,7 @@ test("client overview shows decisions and approved milestone progress", async ({
   await page.getByRole("button",{name:"Switch to dark theme"}).click();
   await page.screenshot({path:"test-results/client-dark.png",animations:"disabled",fullPage:true});
   await page.getByRole("button",{name:"Open contract"}).first().click();
-  await expect(page.getByRole("dialog")).toContainText("Final handoff");
+  await expect(page.locator(".cw-list")).toContainText("Final handoff");
   await expect(page.getByRole("button",{name:"Mark completed"})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -542,8 +545,7 @@ test("freelancer overview previews, deadlines, collections and responsive themes
   await expect(page.locator(".fw-date")).toHaveCount(6);
   await expect(page.locator(".fw-date").first()).toContainText("Overdue");
   await page.locator(".fw-date").first().click();
-  await expect(page.getByRole("dialog")).toContainText("Agreed terms");
-  await page.keyboard.press("Escape");
+  await expect(page.locator(".cw-detail")).toContainText("Draft delivery");
   await page.setViewportSize({width:390,height:844});
   await page.goto("/freelancer/dashboard");
   await expect(page.locator(".cd-stat strong").first()).toHaveText("3");
@@ -578,4 +580,75 @@ test("freelancer paginated plans, frozen deadlines and retry",async ({page})=>{
   await expect(page.locator(".fw-attention")).not.toContainText("Revision requested");
   await page.getByRole("link",{name:"View all proposals"}).click();
   await expect(page.locator(".fw-proposals a")).toHaveCount(2);
+});
+
+test("contract workspace restores deep links, paginates records and adapts to mobile", async ({page})=>{
+  await fixture(page,"CLIENT",{contracts:true});
+  const root = "/contracts/"+ids.contract;
+  const items = [
+    {id:ids.round,position:1,title:"Initial concept",scope:"Prepare the initial layout.",amount:"250.50",status:"APPROVED",deadline:null},
+    {id:ids.version,position:2,title:"Interface design",scope:"Design responsive views for the portfolio.",amount:"300.25",status:"OPEN",deadline:"2026-12-10T12:00:00Z",deadline_state:"OVERDUE"},
+  ];
+  await page.route("**/api"+root+"/milestones/**", route=>{
+    const second = route.request().url().includes("page=2");
+    return route.fulfill({json:{count:2,next:second?null:root+"/milestones/?page=2",results:[items[Number(second)]]}});
+  });
+  await page.route("**/api"+root+"/activity/**",route=>{
+    const older=route.request().url().includes("page=2");
+    return route.fulfill({json:{count:2,next:older?null:root+"/activity/?page=2",previous:older?root+"/activity/":null,
+      results:[{id:older?ids.round:ids.version,kind:older?"SUBMITTED":"APPROVED",created_at:"2026-12-10T12:00:00Z",actor_id:null}]}});
+  });
+  await page.goto(root+"?milestone="+ids.version);
+  await expect(page.locator(".cw-detail")).toContainText("300.25");
+  await expect(page.locator(".cw-detail")).toContainText("Overdue");
+  await expect(page.locator(".cw-progress")).toContainText("1 of 2");
+  await page.reload();
+  await expect(page.locator(".cw-detail")).toContainText("Design responsive views");
+  await page.screenshot({path:"test-results/workspace-light.png",animations:"disabled",fullPage:true});
+  await page.getByRole("button",{name:"Switch to dark theme"}).click();
+  await page.screenshot({path:"test-results/workspace-dark.png",animations:"disabled",fullPage:true});
+  await page.getByRole("link",{name:"Activity",exact:true}).click();
+  await page.getByRole("button",{name:"Older events"}).click();
+  await expect(page.locator(".cw-event")).toContainText("submitted");
+  await page.getByRole("link",{name:"Agreement",exact:true}).click();
+  await expect(page.locator(".cw-panel")).toContainText("Deliver portfolio");
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole("link",{name:"Milestones",exact:true}).click();
+  await expect(page.locator(".cw-detail")).toBeHidden();
+  await page.locator(".cw-row").first().click();
+  await expect(page.locator(".cw-detail")).toContainText("Deadline unknown");
+  await noOverflow(page);
+  await page.screenshot({path:"test-results/workspace-mobile.png",animations:"disabled",fullPage:true});
+  await page.goBack();
+  await expect(page.locator(".cw-list")).toBeVisible();
+  await page.goto("/contracts/"+ids.bid);
+  await expect(page.getByRole("alert")).toContainText("do not have access");
+});
+
+test("hourly workspace keeps cancellation, disputes and historical outcomes distinct", async ({page})=>{
+  await fixture(page,"FREELANCER",{contracts:true});
+  const root="/contracts/"+ids.contract;
+  let status="ACTIVE", disputed=false;
+  await page.route("**/api"+root+"/",r=>r.fulfill({json:{
+    id:ids.contract,job:ids.job,job_title:job.title,status,client:job.client,amount:"42.50",estimated_days:12,
+    milestones:[{...bid.milestones[0],amount:null}]
+  }}));
+  await page.route("**/api"+root+"/cancellations/",r=>r.fulfill({json:{results:[
+    {status:status==="ACTIVE"&&!disputed?"PENDING":"OBSOLETE",reason:"Schedule conflict"}]}}));
+  await page.route("**/api"+root+"/disputes/",r=>r.fulfill({json:{results:disputed?[{status:"UNDER_REVIEW"}]:[]}}));
+  await page.route("**/api"+root+"/",r=>r.fulfill({status:503,json:{detail:"Try later"}}),{times:1});
+  await page.goto(root);
+  await page.getByRole("button",{name:"Retry",exact:true}).click();
+  await expect(page.locator(".cw-heading").first()).toContainText("$42.50 per hour");
+  await expect(page.locator(".cw-facts")).not.toContainText("Agreed amount");
+  await expect(page.locator(".cw-context")).toContainText("Work may continue");
+  disputed=true;
+  await page.reload();
+  await expect(page.locator(".cw-context")).toContainText("Work is frozen");
+  disputed=false; status="CANCELLED";
+  await page.reload();
+  await expect(page.locator(".cw-heading").first()).toContainText("cancelled");
+  await expect(page.locator(".cw-context")).toHaveCount(0);
+  await page.goto(root+"?milestone="+ids.job);
+  await expect(page.locator(".cw-detail")).toContainText("unavailable in this contract");
 });
