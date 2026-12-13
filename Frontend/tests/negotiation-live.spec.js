@@ -86,6 +86,13 @@ test("two participants negotiate, agree and hire the reviewed version", async ({
   await expect(client.getByText("0 of 2 milestones")).toBeVisible();
   await button(client,"Open contract").click();
   await expect(client.getByRole("dialog")).toContainText("Source files, handoff and a walkthrough");
+  await freelancer.goto("/freelancer/dashboard");
+  await expect(freelancer.locator(".cd-stat strong")).toHaveText(["1","1","0"]);
+  await expect(freelancer.locator(".fw-proposals")).toContainText("accepted");
+  await expect(freelancer.getByText("0 of 2 milestones")).toBeVisible();
+  await button(freelancer,"Open contract").click();
+  await expect(freelancer.getByRole("dialog")).toContainText("Source files, handoff and a walkthrough");
+  await expect(freelancer.getByRole("dialog")).toContainText("300");
   await client.context().close();
   await freelancer.context().close();
 });

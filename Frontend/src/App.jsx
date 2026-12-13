@@ -71,6 +71,7 @@ function App() {
 
             {/* Freelancer Only Routes */}
             <Route element={<ProtectedRoute allowedRoles={["FREELANCER"]} />}>
+              <Route path="/freelancer/settings" element={<><h1>Account settings</h1><TwoFactorSecurity /></>} />
               <Route
                 path="/freelancer/dashboard"
                 element={<FreelancerDashboard />}

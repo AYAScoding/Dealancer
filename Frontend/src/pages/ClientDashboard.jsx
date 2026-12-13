@@ -1,11 +1,13 @@
 import { useContext, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, BriefcaseBusiness, ChevronRight, FileText, Handshake, Layers, Package, RefreshCw } from "lucide-react";
-import { Alert, Drawer, LoadingState, StatusBadge } from "../components/ui";
+import { Alert, LoadingState, StatusBadge } from "../components/ui";
 import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
 import { apiError } from "../services/collections";
 import "./client-dashboard.css";
+import ContractSummary from "../components/ContractSummary";
+import { projectDetails } from "../services/contractDetails";
 
 const home = "/client/dashboard";
 const rows = data => Array.isArray(data) ? data : data.results;
@@ -14,14 +16,6 @@ const proposalPath = b => `/jobs/${b.job}?proposal=${b.id}`;
 
 async function get(path, signal) {
   return (await api.get(path, { signal })).data;
-}
-
-async function projectDetails(contract, signal) {
-  const root = `/contracts/${contract.id}/`;
-  const [plan, requests, cases] = await Promise.all(["milestones/", "cancellations/", "disputes/"]
-    .map(path => get(root + path, signal)));
-  return { milestones: rows(plan), total: plan.count ?? rows(plan).length, partial: Boolean(plan.next),
-    pending: rows(requests).find(r => r.status === "PENDING"), dispute: rows(cases).find(d => d.status !== "RESOLVED") };
 }
 
 async function checkProposals(candidates, signal) {
@@ -44,31 +38,6 @@ async function overview(signal) {
     decisions, remaining: candidates.slice(6),
     moreBids: Boolean(bids.next), moreJobs: Boolean(jobs.next),
     moreContracts: Boolean(contracts.next) };
-}
-
-function ContractSummary({ contract, details, close }) {
-  const [detail, setDetail] = useState(details);
-  const [error, setError] = useState("");
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    // Recheck execution state when opening a previously previewed project.
-    const controller = new AbortController();
-    projectDetails(contract, controller.signal).then(result => { if (!controller.signal.aborted) setDetail(result); })
-      .catch(e => { if (!controller.signal.aborted) setError(apiError(e)); });
-    return () => controller.abort();
-  }, [contract, details, attempt]);
-  return <Drawer open title={contract.job_title} onClose={close}>
-    <p>{contract.freelancer}</p><StatusBadge status={contract.status} />
-    {error ? <Alert>{error} <button onClick={() => {setError(""); retry(attempt + 1);}}>Retry</button></Alert> :
-      !detail ? <LoadingState /> : <>
-        {detail.dispute && <p>Dispute {detail.dispute.status.toLowerCase().replaceAll("_", " ")}. Contract actions are frozen. {detail.dispute.description}</p>}
-        {detail.pending && <p>Pending cancellation request: {detail.pending.reason}</p>}
-        <h3>Milestones</h3>{detail.milestones.map(m => <div className="cd-detail" key={m.id}><strong>{m.title}</strong><StatusBadge status={m.status} /></div>)}
-        {detail.partial && <p>Showing the first {detail.milestones.length} milestones.</p>}
-        <p className="cd-note">Read-only contract summary. Delivery reviews, cancellation responses and dispute evidence are currently available through the API.</p>
-      </>}
-    <Link className="button button-secondary" to={`/jobs/${contract.job}`}>View job <ArrowUpRight size={16}/></Link>
-  </Drawer>;
 }
 
 export default function ClientDashboard() {

@@ -163,8 +163,8 @@ test("mobile navigation contains focus and restores background across close, rou
   await page.locator('.nav-scrim').click({position:{x:380,y:400}});
   await expect(trigger).toBeFocused();
   await trigger.click();
-  await dialog.getByRole('link',{name:'Notifications'}).click();
-  await expect(page).toHaveURL(/notifications/);
+  await dialog.getByRole('link',{name:'Overview'}).click();
+  await expect(page).toHaveURL(/freelancer\/dashboard/);
   await expect(trigger).toBeFocused();
   await trigger.click();
   await page.setViewportSize({width:1024,height:900});
@@ -359,7 +359,7 @@ test("mobile navigation, dark theme, profile, and job form", async ({
 test("empty dashboard does not invent activity", async ({ page }) => {
   await fixture(page, "FREELANCER", { empty: true });
   await page.goto("/freelancer/dashboard");
-  await expect(page.locator(".stat-value")).toHaveText(["0", "0", "0", "0"]);
+  await expect(page.locator(".cd-stat strong")).toHaveText(["0", "0", "0"]);
   await expect(page.getByText("No proposals yet")).toBeVisible();
 });
 
@@ -509,4 +509,73 @@ test("counter comparison, stale review recovery and exact negotiated hiring", as
   await expect(page.getByRole("alert")).toContainText("proposal or negotiation has changed");
   await page.getByRole("button",{name:"Confirm & hire freelancer"}).click();
   await expect(page.getByText("Freelancer hired. Your contract is ready in your workspace.")).toBeVisible();
+});
+
+test("freelancer overview previews, deadlines, collections and responsive themes", async ({page})=>{
+  const errors = [];
+  page.on("pageerror", e=>errors.push(e.message));
+  page.on("requestfailed", r=>{if(!r.failure()?.errorText.includes("ABORTED")) errors.push(r.url());});
+  page.on("console", m=>{if(m.type()==="error") errors.push(m.text());});
+  page.on("response", r=>{if(r.status()>=400) errors.push(r.url());});
+  await fixture(page,"FREELANCER",{showcase:true,contracts:true});
+  await page.route("**/api/bids/*/negotiations/", r=>r.fulfill({json:{results:[{state:"AWAITING_FREELANCER"}]}}));
+  const when = days => new Date(Date.now()+days*86400000).toISOString();
+  await page.route("**/api/contracts/*/milestones/", r=>r.fulfill({json:{count:3,results:[
+    {id:ids.round,title:"Design exploration",status:"APPROVED",deadline:when(2)},
+    {id:ids.version,title:"Draft delivery",status:"REVISION_REQUESTED",deadline:when(-1)},
+    {id:ids.counter,title:"Design handoff",status:"OPEN",deadline:when(2)}]}}));
+  await page.route("**/api/contracts/*4/disputes/",r=>r.fulfill({json:{results:[{status:"OPEN",description:"Scope disagreement"}]}}));
+  await page.setViewportSize({width:1600,height:900});
+  await page.goto("/freelancer/dashboard");
+  await expect(page.locator(".cd-stat strong")).toHaveText(["3","3","1"]);
+  await expect(page.getByText("1 of 3 milestones")).toHaveCount(3);
+  await expect(page.locator(".fw-proposals")).toContainText("Respond to client conditions");
+  await expect(page.getByText("Dispute open",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Mark completed"})).toHaveCount(0);
+  await noOverflow(page);
+  await page.screenshot({path:"test-results/freelancer-light.png",animations:"disabled",fullPage:true});
+  await page.getByRole("button",{name:"Switch to dark theme"}).click();
+  await page.screenshot({path:"test-results/freelancer-dark.png",animations:"disabled",fullPage:true});
+  await page.getByRole("button",{name:"Collapse sidebar"}).click();
+  await page.screenshot({path:"test-results/freelancer-collapsed.png",animations:"disabled",fullPage:true});
+  await page.getByRole("link",{name:/Upcoming deadlines/}).click();
+  await expect(page.locator(".fw-date")).toHaveCount(6);
+  await expect(page.locator(".fw-date").first()).toContainText("Overdue");
+  await page.locator(".fw-date").first().click();
+  await expect(page.getByRole("dialog")).toContainText("Agreed terms");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/freelancer/dashboard");
+  await expect(page.locator(".cd-stat strong").first()).toHaveText("3");
+  await noOverflow(page);
+  await page.screenshot({path:"test-results/freelancer-mobile.png",animations:"disabled",fullPage:true});
+  await page.getByRole("button",{name:"Open navigation"}).click();
+  await page.getByRole("link",{name:"My proposals",exact:true}).click();
+  await expect(page.locator(".fw-proposals a")).toHaveAttribute("href",`/jobs/${ids.job}?proposal=${ids.bid}`);
+  expect(errors).toEqual([]);
+});
+
+test("freelancer paginated plans, frozen deadlines and retry",async ({page})=>{
+  await fixture(page,"FREELANCER",{contracts:true});
+  await page.route("**/api/contracts/",r=>r.fulfill({status:503,json:{detail:"Try again"}}),{times:1});
+  await page.route("**/api/bids/",r=>r.fulfill({json:{results:[{...bid,job_status:"OPEN"}],next:"/bids/?page=2"}}));
+  await page.route("**/api/bids/?page=2",r=>r.fulfill({json:{results:[{...bid,id:ids.round,status:"WITHDRAWN"}],next:null}}));
+  const url=`/contracts/${ids.contract}/milestones/`;
+  const near=new Date(Date.now()+86400000).toISOString();
+  await page.route("**/api"+url,r=>r.fulfill({json:{count:4,next:url+"?page=2",results:[
+    {id:ids.version,title:"No date",status:"OPEN",deadline:null},{id:ids.counter,title:"Waiting",status:"SUBMITTED",deadline:near}]}}));
+  await page.route("**/api"+url+"?page=2",r=>r.fulfill({json:{count:4,next:null,results:[
+    {id:ids.round,title:"Closed",status:"CANCELLED_WITH_CONTRACT",deadline:near},{id:ids.bid,title:"Revise",status:"REVISION_REQUESTED",deadline:near}]}}));
+  await page.route("**/api/contracts/*/disputes/",r=>r.fulfill({json:{results:[{status:"UNDER_REVIEW"}]}}));
+  await page.goto("/freelancer/dashboard");
+  await expect(page.getByRole("alert")).toContainText("Try again");
+  await page.getByRole("button",{name:"Retry",exact:true}).click();
+  await expect(page.locator(".cd-stat strong")).toHaveText(["1","1+","1"]);
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await page.getByRole("button",{name:"Load more details"}).click();
+  await expect(page.locator(".cd-stat strong")).toHaveText(["1","2","1"]);
+  await expect(page.locator(".fw-attention")).toContainText("Review dispute case");
+  await expect(page.locator(".fw-attention")).not.toContainText("Revision requested");
+  await page.getByRole("link",{name:"View all proposals"}).click();
+  await expect(page.locator(".fw-proposals a")).toHaveCount(2);
 });

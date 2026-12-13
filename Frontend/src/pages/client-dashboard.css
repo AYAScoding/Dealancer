@@ -52,3 +52,10 @@
 .client-shell .nav-profile:hover,.client-shell .nav-profile.active{background:#234a38;color:#e6f4ea}
 :root:not([data-theme=dark]) .client-overview{--canvas:#f6f3ed;--panel:#fcfaf7;--subtle:#eeeae1}
 @media(min-width:761px){.cd-hero{padding-block:20px}.cd-hero:before{border-top-left-radius:40%}}
+
+.freelancer-overview .cd-middle{grid-template-columns:minmax(0, .83fr) minmax(0,1.17fr)}
+.fw-attention button,.fw-attention a,.fw-date{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.fw-attention h2{margin-bottom:10px}.fw-attention summary{cursor:pointer;padding:12px 0;font-size:13px;color:var(--muted)}
+.fw-refresh{margin:0 3% 20px}.cd-detail small{display:block;color:var(--muted)}
+@media(max-width:1100px){.freelancer-overview .cd-middle{grid-template-columns:1fr}}
+@media(max-width:760px){.fw-proposals>a,.fw-proposals .cd-table-head{grid-template-columns:minmax(0,1.2fr) 68px minmax(0,1fr)}}
