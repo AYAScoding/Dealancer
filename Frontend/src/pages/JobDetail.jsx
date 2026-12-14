@@ -1,8 +1,7 @@
 import { useCallback, useContext, useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Send } from "lucide-react";
 import ProposalEditor from "../components/ProposalEditor";
-import ProposalReview from "../components/ProposalReview";
 import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
 import { apiError, money, proposalPrice } from "../services/collections";
@@ -22,21 +21,24 @@ const publicId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export default function JobDetail() {
   const { id } = useParams();
+  return <Job key={id} id={id}/>;
+}
+
+function Job({id}) {
+  const navigate = useNavigate();
   const { user } = useContext(AuthContext);
   const [job, setJob] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [search] = useSearchParams();
-  const [panel, setPanel] = useState(() => publicId.test(search.get("proposal")) ? search.get("proposal") : null);
+  const [panel, setPanel] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const client = user?.role === "CLIENT";
   const owner = client && String(job?.client_id) === String(user?.id);
   useEffect(() => {
-    setJob(null);
-    setError("");
     if (!publicId.test(id)) {
-      setError("This project link is invalid.");
+
       return;
     }
     const controller = new AbortController();
@@ -86,7 +88,9 @@ export default function JobDetail() {
     if (!signal?.aborted) setJob(data);
     return data;
   }, [id]);
-  const selected = job?.bids?.find(item => String(item.id) === String(panel));
+  const selected = job?.bids?.find(item => String(item.id) === search.get("proposal"));
+  if (!publicId.test(id)) return <Alert>This project link is invalid.</Alert>;
+  if (selected) return <Navigate replace to={`/proposals/${selected.id}`}/>;
   if (error) return <Alert>{error}</Alert>;
   if (!job) return <LoadingState label="Loading project details" />;
   const ownBid = !client ? job.bids?.[0] : null;
@@ -146,7 +150,7 @@ export default function JobDetail() {
                         <StatusBadge status={bid.status} />
                       </div>
                     </div>
-                    <Button variant="secondary" onClick={() => openPanel(bid.id)}>
+                    <Button variant="secondary" onClick={() => navigate("/proposals/"+bid.id)}>
                       Review
                       <ArrowUpRight size={15} />
                     </Button>
@@ -170,7 +174,7 @@ export default function JobDetail() {
               <div className="row-meta" style={{ marginTop: 20 }}>
                 <strong>{proposalPrice(ownBid.proposed_amount)}</strong>
                 <span>{ownBid.estimated_days} days</span>
-                <Button variant="secondary" onClick={() => openPanel(ownBid.id)}>Manage proposal</Button>
+                <Button variant="secondary" onClick={() => navigate("/proposals/"+ownBid.id)}>Manage proposal</Button>
               </div>
             </Card>
           )}
@@ -219,25 +223,19 @@ export default function JobDetail() {
           )}
         </Card>
       </div>
-      <Drawer
-        open={panel === "proposal" || Boolean(selected)}
-        title={panel === "proposal" ? "Your proposal" : "Review proposal"}
+      {panel === "proposal" && <Drawer
+        open
+        title="Your proposal"
         onClose={() => {
           if (!busy) setPanel(null);
         }}
       >
-        {panel === "proposal" ? (
           <>
             {actionError && <Alert>{actionError}</Alert>}
             <ProposalEditor hourly={job.budget_type === "HOURLY"} label="Send proposal" busy={busy}
               onSave={submit} onCancel={() => setPanel(null)} />
           </>
-        ) : selected && <ProposalReview key={selected.id} bid={selected} job={job} owner={owner}
-          busy={busy} setBusy={setBusy} refreshJob={refreshJob} onHired={() => {
-            setMessage("Freelancer hired. Your contract is ready in your workspace.");
-            setPanel(null);
-          }} />}
-      </Drawer>
+      </Drawer>}
     </>
   );
 }

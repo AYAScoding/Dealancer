@@ -15,3 +15,23 @@
 .cw h3{font-size:25px;margin-bottom:10px}.cw-copy,.cw-context{white-space:pre-wrap;line-height:1.55}.cw-context{border-inline-start:3px solid #45876d;padding:8px 14px;background:var(--subtle)}
 .cw-event{display:grid;gap:5px;padding:15px 0;border-bottom:1px solid var(--line)}.cw-pages,.cw-panel>.cd-open{margin-top:16px}.cw-to-list{display:none}
 @media(max-width:760px){.cw{padding:18px 14px}.cw-heading,.cw-progress{flex-wrap:wrap}.cw-progress progress{min-width:40%}.cw-tabs a{padding:12px 8px;gap:5px}.cw-tabs{justify-content:space-between}.cw-split{display:block}.cw-detail,.cw-selected .cw-list{display:none}.cw-selected .cw-detail{display:block}.cw-to-list{display:inline-flex;margin-bottom:20px}.cw-row{padding:12px}.cw-facts>div{flex-basis:100%}}
+
+.cw-agreement h3{margin-top:2rem}.cw-agreement .cw-copy{margin-block:1rem}
+.delivery{margin-top:1.2rem;border-top:1px solid var(--line);padding-top:1rem}
+.delivery-form,.delivery-version,.delivery-review form{background:var(--subtle);padding:16px;border:1px solid var(--line);border-radius:12px;margin-block:12px}
+.delivery-form fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:12px}
+.delivery-form legend{font:500 1.6rem Georgia,serif;margin-bottom:12px}
+.delivery label{display:grid;gap:5px;font-weight:600}.delivery textarea,.delivery input{width:100%;box-sizing:border-box;color:var(--ink);background:var(--panel);border:1px solid var(--line);padding:10px;border-radius:8px}.delivery textarea{resize:vertical;min-height:3.5rem}
+.delivery-version summary{cursor:pointer;font-weight:650}.delivery-version small{display:block;margin-top:8px}.delivery-review{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}.delivery-review form{width:100%}.delivery-review form button{margin:8px 8px 0 0}
+
+.delivery-form legend svg{vertical-align:middle;color:var(--ink)}.delivery-form fieldset>small{color:var(--muted)}
+.delivery-url,.delivery-drop,.attachment-row,.delivery-version summary{display:flex;align-items:center;gap:10px}
+.delivery-url input{min-width:0;flex:1}.delivery-url button{flex:none}.delivery-form input[hidden]{display:none}
+.delivery-drop{border:1px dashed #488868;border-radius:10px;padding:16px;justify-content:center;flex-wrap:wrap}.delivery-drop.over{background:var(--panel)}.delivery-drop button,.attachment-row small{display:block}
+.attachment-row{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin-block:4px}.attachment-row>div{flex:1;min-width:0;overflow-wrap:anywhere}.attachment-row small,.delivery-version time{color:var(--muted)}
+.file-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--subtle);flex:none}.file-icon.pdf{background:color-mix(in srgb,#d24a48 20%,var(--panel))}.file-icon.image{background:color-mix(in srgb,#37976a 22%,var(--panel))}.file-icon.txt{background:color-mix(in srgb,#428aca 20%,var(--panel))}
+.delivery-version{background:var(--panel)}.delivery-version summary{flex-wrap:wrap;list-style:none}.delivery-version summary small{margin:0 0 0 auto;background:var(--subtle);padding:3px 8px;border-radius:12px}.delivery-version[open] summary>svg{transform:rotate(90deg)}.delivery-version time{font-size:.85em}.delivery-version h4{margin:14px 0 6px}.delivery-feedback{border-inline-start:3px solid #aa864c;background:var(--subtle);padding:12px;margin-top:12px}.delivery-feedback p{margin-bottom:0}
+
+.delivery-title,.delivery-links-label{display:inline-flex;align-items:center;gap:8px}.delivery-form fieldset>small:first-of-type{padding-left:32px}.delivery-url-field{position:relative;flex:1;min-width:0}.delivery-url-field svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);pointer-events:none}.delivery-url-field input{padding-left:36px;width:100%}
+.pw-plan{padding:0;list-style:none}.pw-plan li{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--subtle);margin-block:10px}.pw-plan small{display:block;color:var(--muted);margin-top:5px}
+@media(max-width:760px){.proposal-workspace .cw-split{display:grid;grid-template-columns:1fr}.proposal-workspace .cw-tabs{flex-wrap:wrap}}

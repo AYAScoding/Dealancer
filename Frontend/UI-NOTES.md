@@ -15,9 +15,9 @@
 
 - The client overview reads the owner's job, incoming bid and contract lists. Its three cards show open jobs, active contracts and incoming pending proposals on open jobs that permit a client decision. The freelancer overview follows pagination on the caller's contracts and bids. Contract value is not represented as paid earnings.
 - Marketplace filters and sorting are functional and stored in the URL. The current implementation loads the collection before filtering; move to server-side pagination/filtering when volume warrants it.
-- The job-detail drawer supports structured proposal submission, revision, negotiation and final hiring. Freelancer proposal rows in the dashboard deep-link to the same drawer. A single delivery follows the flat proposal terms until the freelancer customizes the milestones. Fixed-price allocations are checked in integer cents; hourly plans use deliverables and cumulative due days.
+- New proposals use the job-detail submission drawer. Existing proposals open at `/proposals/:id`, with tabs for current terms, paginated negotiation history and the job brief. Both dashboards link directly to the participant workspace. Legacy job links with a proposal query redirect only when the job response includes that bid. A single delivery follows the flat proposal terms until the freelancer customizes the milestones. Fixed-price allocations are checked in integer cents; hourly plans use deliverables and cumulative due days.
 - Negotiation history loads the newest page first and displays rounds in chronological order. Earlier pages are available on demand. Comparing a counteroffer shows both snapshots, including milestone changes. HTTP 409 refreshes the job and history and requires a fresh decision. Final hiring sends the reviewed version and, for negotiated bids, its eligible agreement ID. A failed hire response is reconciled against the accepted bid and version.
-- Both participants open a shared read-only summary with agreed terms, execution milestones, deadlines and cancellation or dispute context. Final milestone approval completes the contract. Participants can request mutual cancellation through the API.
+- Both participants open a shared contract workspace with agreed terms, execution milestones, deadlines and cancellation or dispute context. Final milestone approval completes the contract. Participants can request mutual cancellation through the API.
 - Proposal submission uses the returned bid instead of creating a temporary fake bid.
 - Public copy does not claim unimplemented payments, verification badges, partner relationships, or live marketplace statistics.
 
@@ -60,11 +60,11 @@ Hero photography under the [Pexels License](https://www.pexels.com/license/): [w
 
 ## Client overview (Phase 2.5A)
 
-The client sidebar reuses the authenticated account card, responsive drawer and theme switch. Settings opens the existing two-factor security panel. Overview links to jobs, incoming proposals and contracts. Proposal links open the specific bid on its job.
+The client sidebar reuses the authenticated account card, responsive drawer and theme switch. Settings opens the existing two-factor security panel. Overview links to jobs, incoming proposals and contracts. Proposal links open the participant-scoped proposal workspace.
 
 The API supplies negotiation, milestone, cancellation and dispute histories separately. The overview checks the latest round for six eligible bids at a time. A plus sign marks a lower bound while more proposals await checking. The client can check the next batch or refresh the workspace. Proposals awaiting the freelancer are excluded. The attention list previews up to four items from the checked proposals and three recent active contracts. A dispute freezes delivery and cancellation actions.
 
-Progress counts approved execution milestones. The summary shows the first milestone page and omits the progress bar on incomplete plans. Project rows use freelancer initials because the contract response has no freelancer photo or project thumbnail. Open contract leads to the shared, participant-scoped workspace. Delivery, cancellation and dispute decisions remain API-only.
+Progress counts approved execution milestones. The summary shows the first milestone page and omits the progress bar on incomplete plans. Project rows use freelancer initials because the contract response has no freelancer photo or project thumbnail. Open contract leads to the shared, participant-scoped workspace. Cancellation and dispute decisions remain API-only.
 
 ## Freelancer overview (Phase 2.5B)
 
@@ -78,4 +78,6 @@ Conditions awaiting the freelancer link to the proposal. Counteroffers awaiting 
 
 The participant workspace at `/contracts/:id` opens execution milestones in agreed order. The `milestone` query parameter selects a milestone, including on mobile. Agreement shows the pinned plan and links to the job brief. Activity pages through recorded events, newest first. The contract payload omits a separate pricing-model field. Its immutable original plan identifies the model through the allocation rule: fixed-price milestones all have amounts, including zero, and hourly milestones all have null amounts. An absent or inconsistent plan displays an unavailable pricing model. The contract header and milestone allocations preserve cents. Empty or incomplete execution data does not produce a percentage.
 
-Delivery, revision, approval, cancellation and dispute mutation interfaces remain future work. Operational moderator assignment and the management/admin dashboard are deferred.
+The selected milestone loads its latest submissions before enabling participant actions. Freelancers can submit descriptions, HTTP(S) links and private files. Revised deliveries identify the previous version. Client reviews target the exact submission and version, with explicit approval confirmation or written revision feedback. A conflict or uncertain write triggers fresh reads before another decision. Progress and completion follow the returned contract and milestones. Each link has its own URL field. Browse or drop private files, then remove individual selections before submitting. Files with identical names remain separate. Version cards show review state and time, with the newest delivery expanded. Older versions load on demand. Authenticated downloads use the nested attachment endpoint.
+
+Cancellation and dispute mutation interfaces remain future work. Operational moderator assignment and the management/admin dashboard are deferred.

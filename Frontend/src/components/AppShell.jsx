@@ -99,7 +99,7 @@ export default function AppShell() {
   ];
   const currentPath = `${location.pathname}${location.search}`;
   const activeSection = links.find(
-    ({ to }) => (location.pathname.startsWith("/contracts/") && to === home + "?tab=contracts") || to === currentPath || (to === location.pathname && to !== home),
+    ({ to }) => (location.pathname.startsWith("/proposals/") && to === home + "?tab=proposals") || (location.pathname.startsWith("/contracts/") && to === home + "?tab=contracts") || to === currentPath || (to === location.pathname && to !== home),
   );
   const pageName = activeSection?.label || (
     location.pathname.startsWith("/jobs/") ? "Job details" :

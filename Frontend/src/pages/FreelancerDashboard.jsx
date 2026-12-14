@@ -11,7 +11,7 @@ import "./client-dashboard.css";
 const home = "/freelancer/dashboard";
 const week = 7 * 24 * 60 * 60 * 1000;
 const outstanding = new Set(["OPEN", "SUBMITTED", "REVISION_REQUESTED"]);
-const proposalUrl = bid => `/jobs/${bid.job}?proposal=${bid.id}`;
+const proposalUrl = bid => `/proposals/${bid.id}`;
 const dateLabel = value => new Date(value).toLocaleString(undefined, {dateStyle:"medium", timeStyle:"short"});
 
 function nextStep(bid, history) {
@@ -118,7 +118,7 @@ function DashboardContent({data, update, user, tab, select}) {
     {bids.map(b=><Link key={b.id} to={proposalUrl(b)}><strong>{b.job_title}</strong><StatusBadge status={b.status}/><span>{nextStep(b,rounds[b.id])}</span><ChevronRight size={16}/></Link>)}
     {!bids.length && <p>No proposals yet</p>}</div>;
   const noticeRow = (n,i) => {
-    const body = <><span><strong>{n.title}</strong><small>{n.label}</small></span><ChevronRight size={16}/></>;
+    const body = <><span><strong>{n.title}</strong><small>{n.label}{n.milestone && " · "+n.contract.job_title}{n.milestone && Number.isFinite(n.due) && " · "+dateLabel(n.due)}</small></span><ChevronRight size={16}/></>;
     return n.bid ? <Link key={i} to={proposalUrl(n.bid)}>{body}</Link> :
       <button key={i} onClick={()=>select(n.contract,n.milestone)}>{body}</button>;
   };

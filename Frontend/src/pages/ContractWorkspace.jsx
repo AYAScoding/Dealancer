@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Coins, FileText, History, Layers } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import { Alert, LoadingState, StatusBadge } from "../components/ui";
+import MilestoneDelivery from "../components/MilestoneDelivery";
 import api from "../services/api";
 import { apiError, getCollection, proposalPrice } from "../services/collections";
 import { projectDetails } from "../services/contractDetails";
@@ -41,7 +42,7 @@ function Activity({contract}) {
 }
 
 function Agreement({contract, plan, fixed}) {
-  return <section className="cw-panel"><h2>Agreement</h2>
+  return <section className="cw-panel cw-agreement"><h2>Agreement</h2>
     <p className="cw-copy">{contract.bid_cover_letter || "Proposal description unavailable."}</p>
     <h3>Original milestone plan</h3>
     {plan.map(m => <article className="cw-event" key={m.id || m.position}><strong>Milestone {m.position}</strong>
@@ -56,6 +57,10 @@ function Workspace({id, user}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
+  const [notice, setNotice] = useState("");
+  function reconcile(message) {
+    setNotice(message); setError(""); setData(null); retry(current=>current+1);
+  }
   const root = `/contracts/${id}`;
   useEffect(() => {
     const controller = new AbortController();
@@ -88,6 +93,7 @@ function Workspace({id, user}) {
     <header className="cw-heading"><div><h1>{contract.job_title}</h1>
       <p>{client ? "Freelancer: " + contract.freelancer : "Client: " + contract.client} · {fixed ? "Fixed-price contract" : hourly ? "Hourly contract" : "Pricing model unavailable"} · {price(contract.amount)}{fixed ? " total" : hourly ? " per hour" : ""} · {contract.estimated_days != null ? contract.estimated_days+" days" : "Duration unavailable"}</p></div>
       <StatusBadge status={contract.status}/></header>
+    {notice && <p role="status">{notice} {contract.status==="COMPLETED" && "The contract and job are complete."}</p>}
     <div className="cw-progress"><strong>Contract progress</strong>{milestones.length===total && total>0 ? <>
       <progress aria-label="Approved execution milestones" max={total} value={approved}/><span>{approved} of {total} milestones approved</span></> : <span>{total ? "Milestone count incomplete" : "No execution milestones"}</span>}</div>
     {dispute && <p className="cw-context">Dispute {words(dispute.status)}. Work is frozen. Agreed deadlines still apply. {dispute.description}</p>}
@@ -102,8 +108,10 @@ function Workspace({id, user}) {
           {current ? <><small className="cw-eyebrow">Milestone {current.position}</small><div className="cw-heading"><h2>{current.title}</h2><StatusBadge status={current.status}/></div>
             <dl className="cw-facts"><div><CalendarDays/><dt>Deadline</dt><dd>{formatDate(current.deadline)}{current.deadline_state==="OVERDUE" && " · Overdue"}</dd></div>
               {Boolean(fixed) && <div><Coins/><dt>Agreed amount</dt><dd>{price(current.amount)}</dd></div>}
-              <div><Layers/><dt>Status</dt><dd>{words(current.status)}</dd></div></dl>
-            <h3>Agreed scope</h3><p className="cw-copy">{current.scope || "Scope unavailable."}</p></> :
+              </dl>
+            <h3>Agreed scope</h3><p className="cw-copy">{current.scope || "Scope unavailable."}</p>
+            <MilestoneDelivery key={current.id} user={user} contract={contract} milestone={current}
+              frozen={Boolean(dispute) || milestones.length!==total} final={approved+1===total} refresh={reconcile}/></> :
             <p>{selected ? "This milestone is unavailable in this contract." : "No milestone selected."}</p>}</section></div>}
   </main>;
 }

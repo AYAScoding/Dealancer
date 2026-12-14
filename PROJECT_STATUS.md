@@ -22,3 +22,14 @@ Branch: `feature/contract-lifecycle`. Phase 2.4B implementation checkpoint: `b9e
 **Phase 2.5C.1.** Both participant dashboards now open a protected, bookmarkable contract workspace with execution milestones, the pinned agreement and paginated activity. The workspace is read-only. [Participant UI details](Frontend/UI-NOTES.md)
 
 **Workspace verification (13 December 2026).** All 22 mocked workspace tests and the disposable PostgreSQL browser workflow passed. Both participants opened the agreement after hiring proposal version 4. Production build, changed-file ESLint and Git whitespace checks passed. Desktop light/dark and mobile screenshots were inspected. The existing Vite chunk-size warning remains.
+
+**Phase 2.5C.2.** Added versioned deliveries, private downloads, revision requests and final approval feedback to the shared contract workspace on top of checkpoint `64274ef`. [Delivery workflow](Frontend/UI-NOTES.md)
+
+**Delivery verification.** All 23 mocked workspace tests passed. The disposable PostgreSQL browser workflow downloaded and compared a private TXT file, revised and resubmitted the first delivery, approved both milestones and verified persisted versions, review decisions and completed contract/job records. Build, changed-file ESLint and Git whitespace checks passed. The existing Vite chunk-size warning remains.
+
+**Delivery UI refinement.** The workspace now includes individual delivery links, a keyboard-accessible file picker and drop area, typed attachment rows and expandable version cards with review feedback.
+
+Refinement verification: 24 mocked browser tests passed. The disposable PostgreSQL browser workflow passed with link editing, duplicate filenames, drag-and-drop selection, private download, revision and final approval. Production build and changed-file ESLint passed. Desktop light/dark and mobile screenshots were inspected for both participant workflows.
+
+**Proposal workspace.** Existing proposals now open at a protected UUID route with structured terms, negotiation history and job brief. The existing editor and negotiation actions still handle revisions, counteroffers and explicit hiring. Delivery URL controls and heading alignment were refined.
+Proposal workspace verification: 26 mocked browser regressions passed, including historical hourly proposals, withdrawal, paginated rounds and stale hiring decisions. The disposable PostgreSQL browser workflow passed through negotiation, exact-version hiring, delivery, revision and automatic completion. Production build, changed-file ESLint and Git whitespace checks passed. Desktop light/dark and mobile proposal screenshots were inspected. The existing bundle-size warning remains.

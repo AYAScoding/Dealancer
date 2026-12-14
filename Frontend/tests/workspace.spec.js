@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { expect, test } from "@playwright/test";
 
 const ids = {
@@ -98,6 +99,7 @@ async function fixture(page, role = "FREELANCER", options = {}) {
         {...job, id: ids.job.slice(0,-1)+"7", title:"Analytics dashboard", status:"IN_PROGRESS", bid_count:4},
         {...job, id: ids.job.slice(0,-1)+"8", title:"Product UI refresh", status:"COMPLETED", bid_count:2}] : [currentJob];
     else if (path === `/jobs/${ids.job}/`) data = currentJob;
+    else if (path === `/bids/${ids.bid}/`) data = bid;
     else if (path === `/bids/${ids.bid}/negotiations/`) data = {count:0, next:null, results:[]};
     else if (path === `/bids/${ids.bid}/accept/`) {
       currentJob = {
@@ -125,6 +127,7 @@ async function fixture(page, role = "FREELANCER", options = {}) {
       {id:ids.counter,title:"Final handoff",status:path.includes(ids.contract) ? "SUBMITTED" : "OPEN"}]};
     else if (path.match(/^\/contracts\/[^/]+\/(cancellations|disputes)\/$/)) data = {count:0,results:[]};
     else if (contracts.some(c=>path === `/contracts/${c.id}/`)) data = contracts.find(c=>path === `/contracts/${c.id}/`);
+    else if (path.endsWith("/submissions/")) data = {count:0,results:[],next:null};
     else if (path.endsWith("/activity/")) data = {count:0,results:[]};
     else if (path === "/contracts/") data = contracts;
     else if (path === "/categories/") data = [category];
@@ -260,7 +263,7 @@ test("proposal links open only a returned bid and numeric project links are reje
   const requests = [];
   page.on("request", req => requests.push(new URL(req.url()).pathname));
   await page.goto(`/jobs/${ids.job}?proposal=${ids.bid}`);
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp("/proposals/"+ids.bid));
   await page.goto(`/jobs/${ids.job}?proposal=${ids.counter}`);
   await expect(page.getByRole("heading", { name: job.title })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -315,7 +318,7 @@ test("client waits for freelancer responses and reviews counters", async ({page}
   state = "AWAITING_CLIENT";
   await page.getByRole("button",{name:"Refresh workspace"}).click();
   await expect(page.locator(".cd-stat strong").last()).toHaveText("1");
-  await expect(page.getByRole("link",{name:/Review counteroffer/})).toHaveAttribute("href",`/jobs/${ids.job}?proposal=${ids.bid}`);
+  await expect(page.getByRole("link",{name:/Review counteroffer/})).toHaveAttribute("href",`/proposals/${ids.bid}`);
 });
 
 test("client overview retries failed loading and shows empty data",async ({page})=>{
@@ -553,7 +556,7 @@ test("freelancer overview previews, deadlines, collections and responsive themes
   await page.screenshot({path:"test-results/freelancer-mobile.png",animations:"disabled",fullPage:true});
   await page.getByRole("button",{name:"Open navigation"}).click();
   await page.getByRole("link",{name:"My proposals",exact:true}).click();
-  await expect(page.locator(".fw-proposals a")).toHaveAttribute("href",`/jobs/${ids.job}?proposal=${ids.bid}`);
+  await expect(page.locator(".fw-proposals a")).toHaveAttribute("href",`/proposals/${ids.bid}`);
   expect(errors).toEqual([]);
 });
 
@@ -589,7 +592,7 @@ test("contract workspace restores deep links, paginates records and adapts to mo
     {id:ids.round,position:1,title:"Initial concept",scope:"Prepare the initial layout.",amount:"250.50",status:"APPROVED",deadline:null},
     {id:ids.version,position:2,title:"Interface design",scope:"Design responsive views for the portfolio.",amount:"300.25",status:"OPEN",deadline:"2026-12-10T12:00:00Z",deadline_state:"OVERDUE"},
   ];
-  await page.route("**/api"+root+"/milestones/**", route=>{
+  await page.route(url=>url.pathname==="/api"+root+"/milestones/", route=>{
     const second = route.request().url().includes("page=2");
     return route.fulfill({json:{count:2,next:second?null:root+"/milestones/?page=2",results:[items[Number(second)]]}});
   });
@@ -651,4 +654,106 @@ test("hourly workspace keeps cancellation, disputes and historical outcomes dist
   await expect(page.locator(".cw-context")).toHaveCount(0);
   await page.goto(root+"?milestone="+ids.job);
   await expect(page.locator(".cw-detail")).toContainText("unavailable in this contract");
+});
+
+test("delivery actions reconcile conflicts and uncertain writes without replay", async ({page})=>{
+  await fixture(page,"CLIENT",{contracts:true});
+  const base="/contracts/"+ids.contract;
+  const root=base+"/milestones/"+ids.counter+"/submissions/";
+  let latest=2, posts=0, frozen=false, closed=false;
+  await page.route("**/api"+base+"/",r=>r.fulfill({json:{id:ids.contract,job:ids.job,job_title:job.title,
+    client_id:"client-1",freelancer_id:"freelancer-1",freelancer:bid.freelancer,status:closed?"COMPLETED":"ACTIVE",milestones:bid.milestones}}));
+  await page.route("**/api"+base+"/disputes/",r=>r.fulfill({json:{results:frozen?[{status:"OPEN"}]:[]}}));
+  const version=n=>({id:n===1?ids.bid:n===2?ids.round:ids.version,version:n,description:"Handoff "+n,links:["javascript:alert(1)"],
+    attachments:[],created_at:"2026-12-10T12:00:00Z",review:n===1?{decision:"REQUEST_REVISION",comment:"Add tests",created_at:"2026-12-11T12:00:00Z"}:null});
+  await page.route("**/api"+root,r=>r.fulfill({json:{results:[version(latest)],next:root+"?page=2"}}));
+  await page.route("**/api"+root+"?page=2",r=>r.fulfill({json:{results:[version(1)],next:null}}));
+  await page.route("**/api"+root+"*/review/",r=>{
+    posts++;
+    if(posts===1){expect(r.request().postDataJSON().version).toBe(2);latest=3;return r.fulfill({status:409,json:{detail:"Stale review"}});}
+    return r.abort("failed");
+  });
+  await page.goto(base+"?milestone="+ids.counter);
+  const approve=page.getByRole("button",{name:"Approve milestone",exact:true});
+  await page.getByRole("button",{name:"Older submissions"}).click();
+  await page.getByText("Version 1",{exact:true}).click();
+  await expect(page.getByText("Handoff 1")).toBeVisible();
+  await expect(page.locator("a[href^='javascript:']")).toHaveCount(0);
+  await expect(page.getByLabel("Delivery description")).toHaveCount(0);
+  await approve.click();
+  await page.getByRole("button",{name:"Confirm approval"}).click();
+  await expect(page.getByText(/This milestone changed/)).toBeVisible();
+  await expect(page.getByText("Version 3 · Latest submission")).toBeVisible();
+  await approve.click();
+  await page.getByRole("button",{name:"Confirm approval"}).click();
+  await expect(page.getByText(/outcome was uncertain/)).toBeVisible();
+  await expect(approve).toBeVisible();
+  expect(posts).toBe(2);
+  frozen=true;await page.reload();
+  await expect(page.getByText("Handoff 3")).toBeVisible();
+  await expect(approve).toHaveCount(0);
+  frozen=false;closed=true;await page.reload();
+  await expect(page.getByText("Handoff 3")).toBeVisible();
+  await expect(approve).toHaveCount(0);
+});
+
+test("delivery picker validates oversized files and preserves the draft", async ({page})=>{
+  await fixture(page,"FREELANCER",{contracts:true});
+  const base="/contracts/"+ids.contract;
+  await page.route("**/api"+base+"/",r=>r.fulfill({json:{id:ids.contract,job:ids.job,job_title:job.title,
+    freelancer_id:"freelancer-1",client:"Client",status:"ACTIVE",milestones:bid.milestones}}));
+  await page.route("**/api"+base+"/milestones/",r=>r.fulfill({json:{count:1,results:[{id:ids.round,position:1,title:"Delivery",status:"OPEN"}]}}));
+  await page.goto(base+"?milestone="+ids.round);
+  const chooser=page.waitForEvent("filechooser");
+  await page.getByRole("button",{name:"Browse files"}).click();
+  await (await chooser).setFiles({name:"notes.txt",mimeType:"text/plain",buffer:Buffer.from("notes")});
+  await page.locator(".delivery-drop").evaluate(el=>{
+    const transfer=new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(25*1024*1024+1)],"oversize.txt"));
+    el.dispatchEvent(new DragEvent("drop",{dataTransfer:transfer,bubbles:true,cancelable:true}));
+  });
+  await expect(page.getByRole("alert")).toContainText("file");
+  await expect(page.getByText("1 of 5 files selected")).toBeVisible();
+  await page.getByRole("button",{name:"Remove notes.txt"}).click();
+  await expect(page.getByText("0 of 5 files selected")).toBeVisible();
+});
+
+test("bookmarkable hourly proposal shows historical terms, tabs and scoped access",async({page})=>{
+  await fixture(page,"CLIENT");
+  await page.route("**/api/jobs/"+ids.job+"/",route=>route.fulfill({json:{...job,budget_type:"HOURLY",bids:[{...bid,status:"WITHDRAWN",milestones:[{position:1,scope:"Design review",due_day:12,amount:null}]}]}}));
+  await page.goto("/proposals/"+ids.bid);
+  await expect(page.getByText("Hourly rate",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Confirm & hire freelancer"})).toHaveCount(0);
+  await expect(page.getByText("No conditions requested yet.")).toBeVisible();
+  await page.screenshot({path:"test-results/proposal-workspace-light.png",fullPage:true});
+  await page.getByRole("button",{name:"Switch to dark theme"}).click();
+  await page.screenshot({path:"test-results/proposal-workspace-dark.png",fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({path:"test-results/proposal-workspace-mobile.png",fullPage:true});
+  await page.getByRole("link",{name:"Negotiation history",exact:true}).click();
+  await page.reload();await expect(page.getByText("No conditions requested yet.")).toBeVisible();
+  await page.getByRole("link",{name:"Job brief",exact:true}).click();
+  await expect(page.getByText(job.description)).toBeVisible();
+  await page.goBack();await expect(page.getByText("No conditions requested yet.")).toBeVisible();
+  await page.goto("/proposals/"+ids.counter);
+  await expect(page.getByRole("alert")).toContainText("unavailable");
+});
+
+test("freelancer opens earlier rounds and withdraws a pending proposal",async({page})=>{
+  await fixture(page,"FREELANCER");
+  let status="PENDING";
+  await page.route("**/api/jobs/"+ids.job+"/",route=>route.fulfill({json:{...job,bids:[{...bid,status}]}}));
+  const history="/bids/"+ids.bid+"/negotiations/";
+  const round={id:ids.round,state:"DECLINED",created_at:job.created_at,target_version:{...bid,number:1},client_comment:"Latest request"};
+  await page.route("**/api"+history,r=>r.fulfill({json:{count:2,next:history+"?page=2",results:[round]}}));
+  await page.route("**/api"+history+"?page=2",r=>r.fulfill({json:{count:2,next:null,results:[{...round,id:ids.counter,client_comment:"Earlier request"}]}}));
+  await page.route("**/api/bids/"+ids.bid+"/withdraw/",r=>{expect(r.request().method()).toBe("PATCH");status="WITHDRAWN";return r.fulfill({json:{...bid,status}});});
+  await page.goto("/proposals/"+ids.bid+"?tab=history");
+  await page.getByRole("button",{name:"Load earlier rounds"}).click();
+  await expect(page.getByText("Earlier request")).toBeVisible();
+  await page.getByRole("link",{name:"Proposal",exact:true}).click();
+  page.once("dialog",dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Withdraw proposal"}).click();
+  await expect(page.locator(".cw-heading")).toContainText("withdrawn");
 });

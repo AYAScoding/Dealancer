@@ -45,10 +45,10 @@
 @media(max-width:760px){.client-shell:has(.client-overview) .workspace-topbar{position:static;background:var(--panel);height:48px;padding:0 12px}.client-shell:has(.client-overview) .topbar-leading{display:flex}.client-overview .cd-hero{padding:20px}.cd-hero p{max-width:65%;font-size:13px}.cd-content{padding:14px;gap:14px}.cd-middle{grid-template-columns:1fr;gap:14px}.cd-stats{gap:6px}.cd-stat{display:block;padding:10px;font-size:12px}.cd-stat .cd-icon{width:30px;height:30px;margin-bottom:8px}.cd-stat .cd-icon svg{width:21px}.cd-stat strong{font-size:31px}.cd-panel{padding:12px}.cd-table>a,.cd-table-head{grid-template-columns:minmax(0,1.5fr) 80px 68px;gap:5px}.cd-table>a>svg{display:none}.cd-table strong{font-size:13px}.cd-project{gap:9px}.cd-person{flex-basis:60%}}
 
 .cd-table>a>:nth-child(2){justify-self:start}
-.cd-progress progress{appearance:none;overflow:hidden;border:none;border-radius:8px;background:var(--line)}
-.cd-progress progress::-webkit-progress-bar{background:var(--line)}
-.cd-progress progress::-webkit-progress-value{background:#08784b;border-radius:8px}
-.cd-progress progress::-moz-progress-bar{background:#08784b;border-radius:8px}
+:is(.cw-progress,.cd-progress) progress{appearance:none;overflow:hidden;border:none;border-radius:8px;background:var(--line)}
+:is(.cw-progress,.cd-progress) progress::-webkit-progress-bar{background:var(--line)}
+:is(.cw-progress,.cd-progress) progress::-webkit-progress-value{background:#08784b;border-radius:8px}
+:is(.cw-progress,.cd-progress) progress::-moz-progress-bar{background:#08784b;border-radius:8px}
 .client-shell .nav-profile:hover,.client-shell .nav-profile.active{background:#234a38;color:#e6f4ea}
 :root:not([data-theme=dark]) .client-overview{--canvas:#f6f3ed;--panel:#fcfaf7;--subtle:#eeeae1}
 @media(min-width:761px){.cd-hero{padding-block:20px}.cd-hero:before{border-top-left-radius:40%}}

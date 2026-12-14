@@ -11,7 +11,7 @@ import { projectDetails } from "../services/contractDetails";
 const home = "/client/dashboard";
 const rows = data => Array.isArray(data) ? data : data.results;
 const initials = name => name?.split(/\s+/).slice(0, 2).map(word => word[0]).join("");
-const proposalPath = b => `/jobs/${b.job}?proposal=${b.id}`;
+const proposalPath = b => `/proposals/${b.id}`;
 
 async function get(path, signal) {
   return (await api.get(path, { signal })).data;
@@ -89,7 +89,7 @@ export default function ClientDashboard() {
       if (d.dispute) notices.push({label:"Review dispute case", text:c.job_title, icon:FileText, contract:c});
       else {
         for (const m of d.milestones.filter(m => m.status === "SUBMITTED"))
-          notices.push({label:"Delivery awaiting review", text:m.title, milestone:m.id, icon:Package, contract:c});
+          notices.push({label:"Delivery awaiting review", text:[m.title,c.job_title,m.deadline && new Date(m.deadline).toLocaleString()].filter(Boolean).join(" · "), milestone:m.id, icon:Package, contract:c});
         if (d.pending && d.pending.requester_id !== user.id)
           notices.push({label:"Cancellation response needed", text:c.job_title, icon:RefreshCw, contract:c});
       }

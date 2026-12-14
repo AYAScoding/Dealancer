@@ -5,6 +5,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import uuid
 from socketserver import ThreadingMixIn
@@ -76,6 +77,13 @@ def run():
                 server.shutdown()
                 thread.join()
         contract = Contract.objects.get(job=job)
+        job.refresh_from_db()
+        assert contract.status == job.status == "COMPLETED"
+        first, second = contract.execution_milestones.all()
+        assert first.status == second.status == "APPROVED"
+        assert list(first.submissions.order_by("version").values_list("version","review__decision")) == [(1,"REQUEST_REVISION"),(2,"APPROVE")]
+        assert first.submissions.get(version=1).attachments.count() == 1
+        assert second.submissions.get(version=1).review.decision == "APPROVE"
         assert contract.hired_version.number == 4 and contract.amount == 300
         assert list(NegotiationRequest.objects.order_by("id").values_list("state", flat=True)) == ["SUPERSEDED", "AGREED"]
         assert [msg.to for msg in mail.outbox] == [[worker.email]]
@@ -87,4 +95,9 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    from django.test import override_settings
+    with tempfile.TemporaryDirectory() as private:
+        alias = settings.STORAGES["deliveries"]
+        storage = {**alias, "OPTIONS": {**alias["OPTIONS"], "location": private}}
+        with override_settings(STORAGES={**settings.STORAGES, "deliveries": storage}):
+            run()

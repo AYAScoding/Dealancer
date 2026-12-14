@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../services/api";
 import { apiError, proposalPrice as price } from "../services/collections";
-import { Alert, Badge, Button, LoadingState, StatusBadge } from "./ui";
+import { Alert, Badge, Button, LoadingState } from "./ui";
 import ProposalEditor from "./ProposalEditor";
 
 const states = {
@@ -39,7 +39,7 @@ function Round({ round, number, hourly, latest }) {
   </article>;
 }
 
-export default function ProposalReview({ bid, job, owner, busy, setBusy, refreshJob, onHired }) {
+export default function ProposalReview({ bid, job, owner, busy, setBusy, refreshJob, onHired, historyTab }) {
   const base = `/bids/${bid.id}/`;
   const hourly = job.budget_type === "HOURLY";
   const [history, setHistory] = useState(null);
@@ -50,8 +50,8 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([refreshJob(controller.signal), api.get(base + "negotiations/", { signal: controller.signal })])
-      .then(([, { data }]) => { if (!controller.signal.aborted) setHistory(data); }).catch(err => {
+    api.get(base + "negotiations/", { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setHistory(data); }).catch(err => {
       if (!controller.signal.aborted) setError(apiError(err, "Could not load negotiation history."));
     });
     return () => controller.abort();
@@ -118,19 +118,18 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
     finally { setBusy(false); }
   }
   return <div className="proposal-review">
-    <header className="proposal-summary"><div><p className="eyebrow">Current proposal</p><h3>{bid.freelancer}</h3></div><StatusBadge status={bid.status} /></header>
-    <Terms snapshot={bid} hourly={hourly} />
+    {!historyTab && <><h2>Current proposal</h2><p className="cw-copy">{bid.cover_letter}</p></>}
     {error && <Alert>{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
     {!history && (error ? <Button variant="secondary" onClick={() => { setError(""); setRetry(n => n + 1); }}>Reload proposal</Button> : <LoadingState label="Loading negotiation history" />)}
     {history && <>
-      <section><header className="proposal-summary"><h3>Negotiation history</h3><Button variant="ghost" disabled={busy || !!edit} onClick={refresh}>Refresh status</Button></header>
+      <section><header className="proposal-summary"><h3>{historyTab ? "Negotiation history" : "Negotiation context"}</h3><Button variant="ghost" disabled={busy || !!edit} onClick={refresh}>Refresh status</Button></header>
         {!latest && <p className="muted">No conditions requested yet.</p>}
-        {history.next && <Button variant="ghost" disabled={busy} onClick={earlier}>Load earlier rounds</Button>}
-        {[...rounds].reverse().map((round, index) => <Round key={round.id} round={round} hourly={hourly}
-          number={history.count - rounds.length + index + 1} latest={round.id === latest?.id} />)}
+        {historyTab && history.next && <Button variant="ghost" disabled={busy} onClick={earlier}>Load earlier rounds</Button>}
+        {(historyTab ? [...rounds].reverse() : rounds.slice(0,1)).map((round, index) => <Round key={round.id} round={round} hourly={hourly}
+          number={historyTab ? history.count - rounds.length + index + 1 : history.count} latest={round.id === latest?.id} />)}
       </section>
       {open && latest?.state === "AGREED" && !eligible && <p className="muted">The proposal has been revised since this agreement. Start a new round to agree to the current terms.</p>}
-      {open && <fieldset className="negotiation-actions" disabled={busy}>
+      {open && !historyTab && <fieldset className="negotiation-actions" disabled={busy}>
         {edit ? <ProposalEditor initial={bid} hourly={hourly} busy={busy} label={edit === "counter" ? "Send counteroffer" : "Save revision"}
           onCancel={() => setEdit("")} onSave={terms => edit === "counter"
             ? act(roundPath + "respond/", { decision: "COUNTER", terms, comment }, "Counteroffer sent for client review.")
@@ -152,6 +151,7 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
               <Button variant="secondary" onClick={() => setEdit("counter")}>Prepare counteroffer</Button>
               <Button variant="ghost" onClick={() => act(roundPath + "respond/", { decision: "DECLINE", comment }, "Request declined.")}>Decline request</Button></div>
           </>}
+          {!owner && <Button variant="ghost" onClick={()=>{if(window.confirm("Withdraw this proposal?")) act("withdraw/", {}, "Proposal withdrawn.", "patch");}}>Withdraw proposal</Button>}
           {!owner && !waiting && <Button variant="secondary" onClick={() => setEdit("revision")}>Revise proposal</Button>}
           {owner && eligible && <div className="final-hire"><h3>Final hiring</h3>
             <p>Hiring at {price(bid.proposed_amount)}{hourly && " per hour"} creates a contract and closes competing bids.</p>
