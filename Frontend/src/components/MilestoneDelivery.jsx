@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, CloudUpload, Download, File, FileText, Image, Link2, LoaderCircle, PackageCheck, Plus, Send, X } from "lucide-react";
+import { ChevronRight, Link2, PackageCheck, Plus, Send, X } from "lucide-react";
+import { AttachmentPicker, PrivateDownloads } from "./PrivateAttachments";
 import api from "../services/api";
 import { apiError } from "../services/collections";
 import { Alert } from "./ui";
@@ -12,34 +13,11 @@ function safeLink(value) {
   } catch { return false; }
 }
 
-function AttachmentRow({name, size, action, working, remove}) {
-  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
-  const picture = ["jpg","jpeg","png"].includes(ext);
-  const Icon = picture ? Image : ["pdf","txt"].includes(ext) ? FileText : File;
-  const bytes = size >= 1048576 ? (size/1048576).toFixed(1)+" MiB" : size >= 1024 ? (size/1024).toFixed(1)+" KiB" : size+" B";
-  return <div className="attachment-row">
-    <span className={"file-icon "+(picture?"image":ext==="pdf"?"pdf":ext==="txt"?"txt":"")}><Icon size={20}/></span>
-    <div><strong>{name}</strong><small>{ext.toUpperCase() || "File"}{size != null && " · "+bytes}</small></div>
-    <button className="icon-button" disabled={working} type="button" aria-label={(remove?"Remove ":working?"Downloading ":"Download ")+name} onClick={action}>
-      {remove ? <X size={17}/> : working ? <LoaderCircle size={18}/> : <Download size={18}/>}</button>
-  </div>;
-}
-
 function DeliveryForm({previous, busy, submit}) {
   const [description, describe] = useState("");
   const [links, setLinks] = useState([""]);
-  const picker = useRef(null);
-  const [dragging, setDragging] = useState(false);
   const [files, setFiles] = useState([]);
   const [error, setError] = useState("");
-  function choose(list) {
-    const selected = [...files, ...list];
-    if (selected.length > 5 || selected.some(f => !/\.(pdf|txt|png|jpe?g)$/i.test(f.name) || !f.size || f.size > 25*1024*1024)) {
-      setError("Choose up to five nonempty PDF, TXT, PNG or JPEG files, up to 25 MB each.");
-      return;
-    }
-    setError(""); setFiles(selected);
-  }
   function send(event) {
     event.preventDefault();
     const urls = links.map(v=>v.trim()).filter(Boolean);
@@ -66,42 +44,21 @@ function DeliveryForm({previous, busy, submit}) {
         onChange={e=>setLinks(links.map((v,j)=>j===i?e.target.value:v))}/></span>
       {(links.length>1 || value) && <button type="button" className="icon-button" aria-label={"Remove link "+(i+1)} onClick={()=>setLinks(links.length===1?[""]:links.filter((_,j)=>j!==i))}><X size={16}/></button>}
       {i===links.length-1 && links.length<10 && <button type="button" className="cd-open" onClick={()=>setLinks([...links,""])}><Plus size={15}/> Add link</button>}</div>)}
-    <strong>Private attachments</strong>
-    <input hidden ref={picker} aria-label="Private attachments" type="file" multiple accept=".pdf,.txt,.png,.jpg,.jpeg" onChange={e=>{choose(e.target.files);e.target.value="";}}/>
-    <div className={"delivery-drop"+(dragging?" over":"")} onDragOver={e=>{e.preventDefault();setDragging(!busy);}} onDragLeave={()=>setDragging(false)}
-      onDrop={e=>{e.preventDefault();setDragging(false);if(!busy) choose(e.dataTransfer.files);}}>
-      <CloudUpload size={30}/><div><strong>Drag and drop files here</strong><button className="cd-open" type="button" onClick={()=>picker.current.click()}>Browse files</button></div>
-      <small>PDF, TXT, PNG or JPEG<br/>Up to 5 files · 25 MiB per file by default</small></div>
-    <small aria-live="polite">{files.length} of 5 files selected</small>
-    {files.map((f,i)=><AttachmentRow key={i} name={f.name} size={f.size} remove action={()=>setFiles(files.filter((_,j)=>i!==j))}/>)}
+    <AttachmentPicker files={files} setFiles={setFiles} busy={busy} setError={setError}/>
     {error && <Alert>{error}</Alert>}
     <button className="button button-primary"><Send size={16}/> {previous ? "Resubmit delivery" : "Submit delivery"}</button>
   </fieldset></form>;
 }
 
 function Version({submission:s, root, latest}) {
-  const [error, setError] = useState("");
-  const [downloading, setDownloading] = useState({});
-  async function download(a) {
-    setError(""); setDownloading(current=>({...current,[a.id]:true}));
-    try {
-      const {data} = await api.get(root+s.id+"/attachments/"+a.id+"/download/",{responseType:"blob"});
-      const url = URL.createObjectURL(data);
-      try {
-        const link = document.createElement("a");
-        link.href=url; link.download=a.filename; link.click();
-      } finally {setTimeout(()=>URL.revokeObjectURL(url),1000);}
-    } catch {setError("Download failed. Please try the attachment again.");}
-    finally {setDownloading(current=>({...current,[a.id]:false}));}
-  }
   const status = s.review ? (s.review.decision==="APPROVE"?"Approved":"Revision requested") : "Awaiting review";
   return <details className="delivery-version" open={latest}><summary><ChevronRight size={17}/>
     <strong>Version {s.version}{latest && " · Latest submission"}</strong><time dateTime={s.created_at}>{new Date(s.created_at).toLocaleString()}</time><small>{status}</small></summary>
     <p className="cw-copy">{s.description}</p>
-    {s.attachments.length>0 && <section><h4>Attachments ({s.attachments.length})</h4>{s.attachments.map(a=><AttachmentRow key={a.id} name={a.filename} size={a.size} working={downloading[a.id]} action={()=>download(a)}/>)}</section>}
+    {s.attachments.length>0 && <section><h4>Attachments ({s.attachments.length})</h4><PrivateDownloads root={root+s.id+"/attachments/"} attachments={s.attachments}/></section>}
     {s.links.length>0 && <section><h4>Delivery links</h4>{s.links.map((u,i)=><div key={i}>{safeLink(u) ? <a href={u} target="_blank" rel="noopener noreferrer">{u}</a> : <span>Unsupported delivery link</span>}</div>)}</section>}
     {s.review && <section className="delivery-feedback"><strong>{s.review.comment ? "Review feedback" : status}</strong><small>{new Date(s.review.created_at).toLocaleString()}</small>{s.review.comment && <p className="cw-copy">{s.review.comment}</p>}</section>}
-    {error && <Alert>{error}</Alert>}</details>;
+    </details>;
 }
 
 export default function MilestoneDelivery({contract, milestone, user, frozen, final, refresh}) {

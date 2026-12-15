@@ -47,7 +47,7 @@ export default function ClientDashboard() {
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const navigate = useNavigate();
-  const select = (contract, milestone) => navigate(`/contracts/${contract.id}` + (milestone ? `?milestone=${milestone}` : ""));
+  const select = (contract, milestone, request) => navigate(`/contracts/${contract.id}` + (request ? "?tab=support&request="+request : milestone ? `?milestone=${milestone}` : ""));
   useEffect(() => {
     const controller = new AbortController();
     overview(controller.signal).then(result => { if (!controller.signal.aborted) setData(result); })
@@ -78,7 +78,8 @@ export default function ClientDashboard() {
     const detail = data.projects[c.id];
     const done = detail?.milestones.filter(m => m.status === "APPROVED").length;
     return <article className="cd-project" key={c.id}><div className="cd-person"><span className="cd-avatar">{initials(c.freelancer)}</span>
-      <div><h3>{c.job_title}</h3><small>{c.freelancer}</small></div></div>
+      <div><h3>{c.job_title}</h3><small>{c.freelancer}</small>{detail?.dispute?.id && (detail.dispute.opened_by_id===user.id || detail.dispute.status==="UNDER_REVIEW") &&
+        <Link to={"/contracts/"+c.id+"?tab=support&case="+detail.dispute.id}>Awaiting moderator decision</Link>}{detail?.pending?.requester_id===user.id && <small>Awaiting cancellation response</small>}</div></div>
       {detail && !detail.partial && <div className="cd-progress"><small>{done} of {detail.total} milestones</small><progress value={done} max={detail.total || 1}/></div>}
       <StatusBadge status={c.status}/><button className="cd-open" onClick={() => select(c)}>Open contract <ArrowUpRight size={14}/></button></article>;
   };
@@ -86,12 +87,15 @@ export default function ClientDashboard() {
   if (data) {
     for (const c of data.active.slice(0, 3)) {
       const d = data.projects[c.id];
-      if (d.dispute) notices.push({label:"Review dispute case", text:c.job_title, icon:FileText, contract:c});
+      if (d.dispute) {
+        if (d.dispute.status==="OPEN" && d.dispute.opened_by_id!==user.id)
+          notices.push({label:"Incoming dispute · evidence optional",caseId:d.dispute.id,text:c.job_title,icon:FileText,contract:c});
+      }
       else {
         for (const m of d.milestones.filter(m => m.status === "SUBMITTED"))
           notices.push({label:"Delivery awaiting review", text:[m.title,c.job_title,m.deadline && new Date(m.deadline).toLocaleString()].filter(Boolean).join(" · "), milestone:m.id, icon:Package, contract:c});
         if (d.pending && d.pending.requester_id !== user.id)
-          notices.push({label:"Cancellation response needed", text:c.job_title, icon:RefreshCw, contract:c});
+          notices.push({label:"Cancellation response needed", request:d.pending.id, text:c.job_title, icon:RefreshCw, contract:c});
       }
     }
     for (const {bid, state} of data.decisions) notices.push({label:state === "AWAITING_CLIENT" ? "Review counteroffer" :
@@ -109,9 +113,9 @@ export default function ClientDashboard() {
       <div className="cd-stats">{[[BriefcaseBusiness,"Open jobs",data.jobs.filter(j=>j.status==="OPEN").length,data.moreJobs,"work"],
         [FileText,"Active contracts",data.active.length,data.moreContracts,"contracts"],[Layers,"Proposals to review",data.decisions.length,data.moreBids || data.remaining.length > 0,"proposals"]]
         .map(([Icon,label,count,partial,dest])=><Link className="cd-stat" key={label} to={home+"?tab="+dest}><span className="cd-icon"><Icon/></span><div>{label}<strong>{count}{partial ? "+" : ""}</strong></div></Link>)}</div>
-      <div className="cd-middle"><section className="cd-attention"><h2>Needs your attention</h2>{notices.slice(0,4).map(({label,text,icon:Icon,contract,bid,milestone},i)=>{
+      <div className="cd-middle"><section className="cd-attention"><h2>Needs your attention</h2>{notices.slice(0,4).map(({label,text,icon:Icon,contract,bid,milestone,request,caseId},i)=>{
         const body=<><span className="cd-icon"><Icon size={22}/></span><span><strong>{label}</strong><small>{text}</small></span><ChevronRight size={16}/></>;
-        return bid ? <Link key={i} to={proposalPath(bid)}>{body}</Link> : <button key={i} onClick={()=>select(contract,milestone)}>{body}</button>;
+        return caseId ? <Link key={i} to={"/contracts/"+contract.id+"?tab=support&case="+caseId}>{body}</Link> : bid ? <Link key={i} to={proposalPath(bid)}>{body}</Link> : <button key={i} onClick={()=>select(contract,milestone,request)}>{body}</button>;
       })}{!notices.length && <p>No decisions pending in the projects shown.</p>}</section>
       <section className="cd-panel"><div className="cd-heading"><h2>Active projects</h2>{link("contracts","View all contracts")}</div>
       {data.active.slice(0,3).map(project)}{!data.active.length && <p>Your active contracts will appear here after hiring.</p>}</section></div>

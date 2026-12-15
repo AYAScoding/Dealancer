@@ -571,7 +571,7 @@ test("freelancer paginated plans, frozen deadlines and retry",async ({page})=>{
     {id:ids.version,title:"No date",status:"OPEN",deadline:null},{id:ids.counter,title:"Waiting",status:"SUBMITTED",deadline:near}]}}));
   await page.route("**/api"+url+"?page=2",r=>r.fulfill({json:{count:4,next:null,results:[
     {id:ids.round,title:"Closed",status:"CANCELLED_WITH_CONTRACT",deadline:near},{id:ids.bid,title:"Revise",status:"REVISION_REQUESTED",deadline:near}]}}));
-  await page.route("**/api/contracts/*/disputes/",r=>r.fulfill({json:{results:[{status:"UNDER_REVIEW"}]}}));
+  await page.route("**/api/contracts/*/disputes/",r=>r.fulfill({json:{results:[{id:ids.round,status:"UNDER_REVIEW",opened_by_id:"client-1"}]}}));
   await page.goto("/freelancer/dashboard");
   await expect(page.getByRole("alert")).toContainText("Try again");
   await page.getByRole("button",{name:"Retry",exact:true}).click();
@@ -579,7 +579,8 @@ test("freelancer paginated plans, frozen deadlines and retry",async ({page})=>{
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await page.getByRole("button",{name:"Load more details"}).click();
   await expect(page.locator(".cd-stat strong")).toHaveText(["1","2","1"]);
-  await expect(page.locator(".fw-attention")).toContainText("Review dispute case");
+  await page.getByText("Awaiting response (1)").click();
+  await expect(page.getByRole("link",{name:/Awaiting moderator decision/})).toHaveAttribute("href","/contracts/"+ids.contract+"?tab=support&case="+ids.round);
   await expect(page.locator(".fw-attention")).not.toContainText("Revision requested");
   await page.getByRole("link",{name:"View all proposals"}).click();
   await expect(page.locator(".fw-proposals a")).toHaveCount(2);
@@ -663,7 +664,10 @@ test("delivery actions reconcile conflicts and uncertain writes without replay",
   let latest=2, posts=0, frozen=false, closed=false;
   await page.route("**/api"+base+"/",r=>r.fulfill({json:{id:ids.contract,job:ids.job,job_title:job.title,
     client_id:"client-1",freelancer_id:"freelancer-1",freelancer:bid.freelancer,status:closed?"COMPLETED":"ACTIVE",milestones:bid.milestones}}));
-  await page.route("**/api"+base+"/disputes/",r=>r.fulfill({json:{results:frozen?[{status:"OPEN"}]:[]}}));
+  const dispute={id:ids.version,contract:ids.contract,status:"OPEN",reason:"CANCELLATION",description:"Review the schedule",opened_by_id:"client-1",created_at:job.created_at};
+  await page.route("**/api"+base+"/disputes/",r=>r.fulfill({json:{results:frozen?[dispute]:[]}}));
+  await page.route("**/api/disputes/"+ids.version+"/",r=>r.fulfill({json:dispute}));
+  await page.route("**/api/disputes/"+ids.version+"/statements/",r=>r.fulfill({json:{count:0,results:[]}}));
   const version=n=>({id:n===1?ids.bid:n===2?ids.round:ids.version,version:n,description:"Handoff "+n,links:["javascript:alert(1)"],
     attachments:[],created_at:"2026-12-10T12:00:00Z",review:n===1?{decision:"REQUEST_REVISION",comment:"Add tests",created_at:"2026-12-11T12:00:00Z"}:null});
   await page.route("**/api"+root,r=>r.fulfill({json:{results:[version(latest)],next:root+"?page=2"}}));
@@ -756,4 +760,185 @@ test("freelancer opens earlier rounds and withdraws a pending proposal",async({p
   page.once("dialog",dialog=>dialog.accept());
   await page.getByRole("button",{name:"Withdraw proposal"}).click();
   await expect(page.locator(".cw-heading")).toContainText("withdrawn");
+});
+
+test("support refreshes stale decisions and preserves obsolete history during disputes",async({page})=>{
+  await fixture(page,"CLIENT",{contracts:true});
+  const base="/contracts/"+ids.contract;
+  const endpoint=base+"/cancellations/";
+  const request={id:ids.round,contract:ids.contract,requester_id:"freelancer-1",reason:"Change of schedule",status:"PENDING",created_at:job.created_at};
+  let frozen=false, attempts=0;
+  await page.route("**/api"+base+"/",r=>r.fulfill({json:{id:ids.contract,job:ids.job,job_title:job.title,
+    client_id:"client-1",freelancer_id:"freelancer-1",client:"Client",freelancer:"Freelancer",status:"ACTIVE",job_status:"IN_PROGRESS",milestones:bid.milestones}}));
+  const dispute={id:ids.version,contract:ids.contract,status:"OPEN",reason:"CANCELLATION",description:"Review the schedule",opened_by_id:"client-1",created_at:job.created_at};
+  await page.route("**/api"+base+"/disputes/",r=>r.fulfill({json:{results:frozen?[dispute]:[]}}));
+  await page.route("**/api/disputes/"+ids.version+"/",r=>r.fulfill({json:dispute}));
+  await page.route("**/api/disputes/"+ids.version+"/statements/",r=>r.fulfill({json:{count:0,results:[]}}));
+  await page.route("**/api"+endpoint,r=>r.fulfill({json:{count:2,next:endpoint+"?page=2",results:[{...request,status:frozen?"OBSOLETE":"PENDING"}]}}));
+  await page.route("**/api"+endpoint+"?page=2",r=>r.fulfill({json:{count:2,next:null,results:[{...request,id:ids.counter,status:"DECLINED",response_comment:"Keep working",responder_id:"client-1",resolved_at:job.created_at}]}}));
+  await page.route("**/api"+endpoint+ids.round+"/respond/",r=>{
+    attempts++; frozen=true;return r.fulfill({status:409,json:{detail:"Already obsolete"}});
+  });
+  await page.goto(base+"?tab=support&request="+ids.round);
+  const approve=page.getByRole("button",{name:"Approve cancellation",exact:true});
+  await expect(approve).toBeVisible();
+  await page.screenshot({path:"test-results/cancellation-light.png",fullPage:true,animations:"disabled"});
+  await page.getByRole("button",{name:"Switch to dark theme"}).click();
+  await page.screenshot({path:"test-results/cancellation-dark.png",fullPage:true,animations:"disabled"});
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({path:"test-results/cancellation-mobile.png",fullPage:true,animations:"disabled"});
+  await approve.click();
+  expect(attempts).toBe(0);
+  await page.getByRole("button",{name:"Confirm cancellation"}).click();
+  await expect(page.getByRole("status").filter({hasText:"request changed"})).toBeVisible();
+  await expect(page.locator(".cancellation-support details")).toContainText("obsolete");
+  await page.getByRole("link",{name:"View current contract support"}).click();
+  await expect(page.getByRole("button",{name:"Request cancellation",exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:"Load older requests"}).click();
+  await page.locator(".cancellation-support summary").last().click();
+  await expect(page.getByText("Keep working")).toBeVisible();
+  expect(attempts).toBe(1);
+});
+
+test("support reconciles an interrupted request and keeps completed contracts read-only",async({page})=>{
+  await fixture(page,"FREELANCER",{contracts:true});
+  const base="/contracts/"+ids.contract;
+  let created=false, completed=false, writes=0;
+  await page.route("**/api"+base+"/",r=>r.fulfill({json:{id:ids.contract,job:ids.job,job_title:job.title,
+    client_id:"client-1",freelancer_id:"freelancer-1",client:"Client",freelancer:"Freelancer",
+    status:completed?"COMPLETED":"ACTIVE",job_status:completed?"COMPLETED":"IN_PROGRESS",milestones:bid.milestones}}));
+  await page.route("**/api"+base+"/cancellations/",r=>{
+    if(r.request().method()==="POST"){created=true;writes++;return r.abort("failed");}
+    return r.fulfill({json:{count:created?1:0,results:created?[{id:ids.round,requester_id:"freelancer-1",reason:"Schedule",
+      created_at:job.created_at,status:completed?"OBSOLETE":"PENDING"}]:[]}});
+  });
+  await page.goto(base+"?tab=support");
+  await page.getByRole("button",{name:"Request cancellation",exact:true}).click();
+  const send=page.getByRole("button",{name:"Send cancellation request"});
+  await page.getByLabel("Reason for cancellation").fill("   ");await expect(send).toBeDisabled();
+  await page.getByLabel("Reason for cancellation").fill("Schedule");await send.click();
+  await expect(page.getByRole("button",{name:"Withdraw request"})).toBeVisible();
+  expect(writes).toBe(1);
+  completed=true;await page.reload();
+  await expect(page.locator(".cancellation-support summary")).toContainText("obsolete");
+  await expect(page.locator(".cancellation-support button")).toHaveCount(0);
+});
+
+
+test("dispute history pages preserve pinned evidence and all moderator outcomes",async({page})=>{
+  await fixture(page,"CLIENT",{contracts:true});
+  const base="/contracts/"+ids.contract;
+  const outcomes=["RESUME","REQUIRE_REVISION","APPROVE_SUBMISSION","CANCEL"];
+  const labels=["Resume work","Require revision","Approve submission","Cancel contract"];
+  const cases=outcomes.map((resolution,i)=>({id:ids.round.slice(0,-1)+i,contract:ids.contract,
+    reason:"OTHER",description:"Historical case "+i,status:"RESOLVED",resolution,
+    explanation:"Recorded ruling "+i,created_at:job.created_at,resolved_at:job.created_at,
+    opened_by_id:"client-1",submission_id:ids.version,submission:{id:ids.version,version:1,
+      description:"Pinned original",attachments:[],links:[],created_at:job.created_at}}));
+  await page.route("**/api"+base+"/disputes/**",r=>{
+    const second=r.request().url().includes("page=2");
+    return r.fulfill({json:{count:4,next:second?null:base+"/disputes/?page=2",results:second?cases.slice(1):cases.slice(0,1)}});
+  });
+  await page.route("**/api/disputes/**",r=>{
+    const url=new URL(r.request().url());
+    const row=cases.find(d=>url.pathname.includes(d.id));
+    if(!url.pathname.endsWith("/statements/")) return r.fulfill({json:row});
+    const second=url.searchParams.has("page");
+    return r.fulfill({json:{count:2,next:second?null:"/disputes/"+row.id+"/statements/?page=2",
+      results:[{id:second?ids.round:ids.counter,text:second?"Earlier evidence":"Recent evidence",
+        attachments:[],created_at:job.created_at,author_id:"client-1"}]}});
+  });
+  await page.goto(base+"?tab=support");
+  await page.getByRole("link",{name:"Disputes",exact:true}).click();
+  await page.getByRole("button",{name:"Older disputes"}).click();
+  await expect(page.locator(".dispute-support details")).toHaveCount(4);
+  for(const [i,row] of cases.entries()){
+    await page.goto(base+"?tab=support&case="+row.id);
+    await expect(page.getByRole("heading",{name:labels[i],exact:true})).toBeVisible();
+    await expect(page.getByText("Pinned original")).toBeVisible();
+    await expect(page.getByRole("button",{name:"Add statement"})).toHaveCount(0);
+  }
+  await page.getByRole("button",{name:"Older statements"}).click();
+  await expect(page.getByText("Earlier evidence")).toBeVisible();
+});
+
+test("a stale statement is not replayed after a moderator decision",async({page})=>{
+  await fixture(page,"FREELANCER",{contracts:true});
+  const base="/contracts/"+ids.contract;
+  let resolved=false,writes=0;
+  const record=()=>({id:ids.round,contract:ids.contract,status:resolved?"RESOLVED":"UNDER_REVIEW",
+    resolution:resolved?"RESUME":null,explanation:resolved?"Proceed with delivery.":"",
+    reason:"DELIVERY_QUALITY",opened_by_id:"client-1",created_at:job.created_at,resolved_at:resolved?job.created_at:null});
+  await page.route("**/api"+base+"/",r=>r.fulfill({json:{id:ids.contract,client:"Client",freelancer:"Freelancer",
+    client_id:"client-1",freelancer_id:"freelancer-1",status:"ACTIVE",job_status:"IN_PROGRESS"}}));
+  await page.route("**/api"+base+"/disputes/",r=>r.fulfill({json:{count:1,results:[record()]}}));
+  await page.route("**/api/disputes/"+ids.round+"/",r=>r.fulfill({json:record()}));
+  await page.route("**/api/disputes/"+ids.round+"/statements/",r=>{
+    if(r.request().method()==="POST"){writes++;resolved=true;return r.fulfill({status:409,json:{detail:"Already resolved"}});}
+    return r.fulfill({json:{count:0,results:[]}});
+  });
+  await page.goto(base+"?tab=support&case="+ids.round);
+  await page.getByRole("button",{name:"Add statement"}).click();
+  await page.getByLabel("Statement",{exact:true}).fill("Participant evidence");
+  await page.getByRole("button",{name:"Submit statement"}).click();
+  await expect(page.getByRole("status").filter({hasText:"case changed"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Resume work"})).toBeVisible();
+  expect(writes).toBe(1);
+});
+
+
+test("client confirms the exact dispute references and reconciles an interrupted opening",async({page})=>{
+  await fixture(page,"CLIENT",{contracts:true});
+  const base="/contracts/"+ids.contract;
+  const record={id:ids.round,contract:ids.contract,status:"OPEN",reason:"SCOPE_VIOLATION",
+    opened_by_id:"client-1",description:"The brief specifies one handoff.",created_at:job.created_at};
+  let writes=0;
+  await page.route("**/api"+base+"/",r=>r.fulfill({json:{id:ids.contract,client:"Alex",freelancer:"Jordan",
+    client_id:"client-1",freelancer_id:"freelancer-1",job_title:job.title,status:"ACTIVE",job_status:"IN_PROGRESS"}}));
+  await page.route("**/api"+base+"/cancellations/",r=>r.fulfill({json:{count:1,results:[{id:ids.counter,reason:"Schedule",
+    created_at:job.created_at,requester_id:"freelancer-1",status:writes?"OBSOLETE":"PENDING"}]}}));
+  await page.route("**/api"+base+"/disputes/",r=>{
+    if(r.request().method()==="POST"){
+      expect(r.request().postDataJSON()).toEqual({reason:record.reason,description:record.description,
+        milestone_id:ids.version,cancellation_request_id:ids.counter});
+      writes++;
+      return r.abort("failed");
+    }
+    return r.fulfill({json:{count:writes,results:writes?[record]:[]}});
+  });
+  await page.route("**/api/disputes/"+ids.round+"/",r=>r.fulfill({json:record}));
+  await page.route("**/api/disputes/"+ids.round+"/statements/",r=>r.fulfill({json:{count:0,results:[]}}));
+  await page.goto(base+"?tab=support");
+  await page.getByRole("link",{name:"Disputes",exact:true}).click();
+  await page.getByRole("button",{name:"Open a dispute"}).click();
+  await page.getByLabel("Dispute reason").selectOption(record.reason);
+  await page.getByLabel("Description",{exact:true}).fill(record.description);
+  await page.getByLabel("Related milestone").selectOption(ids.version);
+  await page.getByLabel("Related cancellation request").selectOption(ids.counter);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:"test-results/dispute-opening-light.png",fullPage:true,animations:"disabled"});
+  await page.getByRole("button",{name:"Review dispute"}).click();
+  expect(writes).toBe(0);
+  await page.getByRole("button",{name:"Confirm opening dispute"}).click();
+  await expect(page.getByRole("heading",{name:"Dispute details"})).toBeVisible();
+  await expect(page.locator(".cancellation-support")).toHaveCount(0);
+  await page.getByRole("link",{name:"Cancellation",exact:true}).click();
+  await page.reload();
+  await expect(page.getByRole("link",{name:"Cancellation",exact:true})).toHaveAttribute("aria-current","page");
+  await expect(page.locator(".cancellation-support summary")).toContainText("obsolete");
+  await expect(page.getByRole("button",{name:"Approve cancellation"})).toHaveCount(0);
+  await page.getByRole("link",{name:"View active dispute"}).click();
+  await expect(page).toHaveURL(new RegExp("case="+ids.round));
+  await page.goto(base+"?tab=support");
+  await expect(page.getByRole("link",{name:"Disputes",exact:true})).toHaveAttribute("aria-current","page");
+  await expect(page.getByRole("heading",{name:"Statements & evidence"})).toBeVisible();
+  for (const mode of ["light","dark","mobile"]) {
+    if(mode==="dark") await page.getByRole("button",{name:"Switch to dark theme"}).click();
+    if(mode==="mobile") await page.setViewportSize({width:390,height:844});
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.screenshot({path:"test-results/support-tabs-"+mode+".png",fullPage:true,animations:"disabled"});
+  }
+  expect(writes).toBe(1);
 });

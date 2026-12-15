@@ -1,8 +1,10 @@
 import { useContext, useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Coins, FileText, History, Layers } from "lucide-react";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, CalendarDays, Coins, Handshake, Shield, ShieldAlert, FileText, History, Layers } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import { Alert, LoadingState, StatusBadge } from "../components/ui";
+import DisputeSupport from "../components/DisputeSupport";
+import CancellationSupport from "../components/CancellationSupport";
 import MilestoneDelivery from "../components/MilestoneDelivery";
 import api from "../services/api";
 import { apiError, getCollection, proposalPrice } from "../services/collections";
@@ -12,7 +14,7 @@ import "./contract-workspace.css";
 const formatDate = value => value ? new Date(value).toLocaleString(undefined, {dateStyle:"medium", timeStyle:"short"}) : "Deadline unknown";
 const price = value => value == null ? "Unavailable" : proposalPrice(value);
 const words = value => value.toLowerCase().replaceAll("_", " ");
-const tabs = [["milestones", Layers], ["agreement", FileText], ["activity", History]];
+const tabs = [["milestones", Layers], ["agreement", FileText], ["activity", History], ["support", Shield]];
 
 function Activity({contract}) {
   const [url, setUrl] = useState(`/contracts/${contract.id}/activity/`);
@@ -89,6 +91,13 @@ function Workspace({id, user}) {
   const selected = params.get("milestone");
   const current = selected ? milestones.find(m=>m.id===selected) : milestones[0];
   const tab = tabs.some(([name])=>name===params.get("tab")) ? params.get("tab") : "milestones";
+  const section = params.has("case") ? "disputes" : params.has("request") ? "cancellation" :
+    ["disputes","cancellation"].includes(params.get("section")) ? params.get("section") : dispute ? "disputes" : "cancellation";
+  if (tab==="support" && params.get("section")!==section) {
+    const canonical = new URLSearchParams(params);
+    canonical.set("section",section);
+    return <Navigate replace to={root+"?"+canonical}/>;
+  }
   return <main className="cw client-overview">{back}
     <header className="cw-heading"><div><h1>{contract.job_title}</h1>
       <p>{client ? "Freelancer: " + contract.freelancer : "Client: " + contract.client} · {fixed ? "Fixed-price contract" : hourly ? "Hourly contract" : "Pricing model unavailable"} · {price(contract.amount)}{fixed ? " total" : hourly ? " per hour" : ""} · {contract.estimated_days != null ? contract.estimated_days+" days" : "Duration unavailable"}</p></div>
@@ -96,10 +105,17 @@ function Workspace({id, user}) {
     {notice && <p role="status">{notice} {contract.status==="COMPLETED" && "The contract and job are complete."}</p>}
     <div className="cw-progress"><strong>Contract progress</strong>{milestones.length===total && total>0 ? <>
       <progress aria-label="Approved execution milestones" max={total} value={approved}/><span>{approved} of {total} milestones approved</span></> : <span>{total ? "Milestone count incomplete" : "No execution milestones"}</span>}</div>
-    {dispute && <p className="cw-context">Dispute {words(dispute.status)}. Work is frozen. Agreed deadlines still apply. {dispute.description}</p>}
-    {pending && <p className="cw-context">Cancellation requested. {pending.reason} { !dispute && "Work may continue while the request is pending."}</p>}
-    <nav className="cw-tabs" aria-label="Contract sections">{tabs.map(([name,Icon])=><Link aria-current={tab===name?"page":undefined} key={name} to={name==="milestones"?root:root+"?tab="+name}><Icon size={20}/>{name[0].toUpperCase()+name.slice(1)}</Link>)}</nav>
-    {tab==="activity" ? <Activity contract={contract}/> : tab==="agreement" ? <Agreement contract={contract} plan={plan} fixed={fixed}/> :
+    {dispute && <p className="cw-context cw-freeze"><ShieldAlert size={18} aria-hidden="true"/><span>Dispute {words(dispute.status)}. Work is frozen. Deliveries, reviews and cancellation actions are paused. Agreed deadlines still apply. {dispute.id && <Link to={root+"?tab=support&case="+dispute.id}>View active dispute</Link>}</span></p>}
+    {pending && tab!=="support" && <p className="cw-context">Cancellation requested. { !dispute && "Work may continue while the request is pending."} <Link to={root+"?tab=support&request="+pending.id}>View request</Link></p>}
+    <nav className="cw-tabs" aria-label="Contract sections">{tabs.map(([name,Icon])=><Link aria-current={tab===name?"page":undefined} key={name} to={name==="milestones"?root:root+"?tab="+name}><Icon size={20}/>{name==="support"?"Contract support":name[0].toUpperCase()+name.slice(1)}</Link>)}</nav>
+    {tab==="support" ? <div className="support-sections">
+      <nav className="support-nav" aria-label="Contract support sections">
+        <Link aria-current={section==="cancellation"?"page":undefined} to={root+"?tab=support&section=cancellation"}><Handshake size={18}/> Cancellation</Link>
+        <Link aria-current={section==="disputes"?"page":undefined} to={root+"?tab=support&section=disputes"}><ShieldAlert size={18}/> Disputes</Link>
+      </nav>
+      {section==="disputes" ? <DisputeSupport data={data} user={user} target={params.get("case")} refresh={reconcile}/> :
+        <CancellationSupport data={data} user={user} target={params.get("request")} refresh={reconcile}/>}
+    </div> : tab==="activity" ? <Activity contract={contract}/> : tab==="agreement" ? <Agreement contract={contract} plan={plan} fixed={fixed}/> :
       <div className={"cw-split "+(selected?"cw-selected":"")}><section className="cw-panel cw-list"><div className="cw-heading"><h2>Milestones</h2><small>{total} total</small></div>
         {milestones.map(m=><Link className="cw-row" key={m.id} aria-current={current?.id===m.id?"true":undefined} to={root+"?milestone="+m.id}>
           <span><strong>{m.title}</strong><small>{formatDate(m.deadline)}{fixed && " · "+price(m.amount)}</small></span><StatusBadge status={m.status}/></Link>)}

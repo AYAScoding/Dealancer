@@ -14,6 +14,7 @@ from wsgiref.simple_server import WSGIServer, WSGIRequestHandler, make_server
 frontend = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(frontend.parent / "Backend/core"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings")
+from PIL import Image
 import django
 django.setup()
 from django.conf import settings
@@ -62,15 +63,37 @@ def run():
         profile.save()
         profile.categories.add(category)
         profile.skills.add(Skill.objects.create(category=category, name="Design systems"))
+        for role in ("CLIENT", "FREELANCER"):
+            outsider = CustomUser.objects.create_user(email=f"other-{role.lower()}@example.invalid",
+                password=password, role=role, first_name="Other", last_name="Participant", is_verified=True)
+            if role == "CLIENT":
+                profile = outsider.client_profile
+                profile.company_name, profile.industry = "Other studio", "Design"
+            else:
+                profile = outsider.freelancer_profile
+                profile.bio, profile.hourly_rate = "Other designer", 60
+                profile.categories.add(category)
+                profile.skills.add(Skill.objects.get(name="Design systems"))
+            profile.save()
+        dispute_run = os.environ.get("DEALANCER_DISPUTE_TEST") == "1"
+        if dispute_run:
+            from django.contrib.auth.models import Permission
+            moderator = CustomUser.objects.create_user(email="moderator@example.invalid", password=password,
+                                                      role="CLIENT", is_verified=True)
+            moderator.user_permissions.add(Permission.objects.get(content_type__app_label="contracts", codename="moderate_dispute"))
         job = Job.objects.create(client=owner, title="Design a studio portfolio", budget_min=100, budget_max=900,
                                  description="Create a portfolio and prepare a reviewed handoff.")
         job.categories.add(category)
-        with make_server("127.0.0.1", 0, get_wsgi_application(), server_class=LocalServer, handler_class=QuietHandler) as server:
+        with tempfile.TemporaryDirectory() as samples, make_server("127.0.0.1", 0, get_wsgi_application(), server_class=LocalServer, handler_class=QuietHandler) as server:
+            Image.init()  # The PDF writer uses the JPEG encoder internally.
+            sample = Image.new("RGB", (4, 4), "green")
+            for ext in ("pdf", "png", "jpg", "jpeg"):
+                sample.save(Path(samples) / f"sample.{ext}")
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
                 env = {**os.environ, "DEALANCER_NEGOTIATION_TEST":"1", "DEALANCER_BROWSER_PASSWORD":password,
-                       "DEALANCER_JOB_ID":str(job.public_id), "VITE_API_BASE_URL":f"http://127.0.0.1:{server.server_port}/api"}
+                       "DEALANCER_SAMPLES":samples, "DEALANCER_JOB_ID":str(job.public_id), "VITE_API_BASE_URL":f"http://127.0.0.1:{server.server_port}/api"}
                 subprocess.run([shutil.which("node"), "node_modules/@playwright/test/cli.js", "test",
                                 "negotiation-live.spec.js", "--workers=1"], cwd=frontend, env=env, check=True)
             finally:
@@ -78,12 +101,24 @@ def run():
                 thread.join()
         contract = Contract.objects.get(job=job)
         job.refresh_from_db()
-        assert contract.status == job.status == "COMPLETED"
+        cancelled = os.environ.get("DEALANCER_CANCELLATION_TEST") == "1"
+        assert contract.status == job.status == ("CANCELLED" if cancelled else "COMPLETED")
         first, second = contract.execution_milestones.all()
-        assert first.status == second.status == "APPROVED"
+        assert first.status == "APPROVED"
+        assert second.status == ("CANCELLED_WITH_CONTRACT" if cancelled else "APPROVED")
         assert list(first.submissions.order_by("version").values_list("version","review__decision")) == [(1,"REQUEST_REVISION"),(2,"APPROVE")]
         assert first.submissions.get(version=1).attachments.count() == 1
-        assert second.submissions.get(version=1).review.decision == "APPROVE"
+        if dispute_run:
+            from contracts.models import Dispute
+            case = Dispute.objects.get(contract=contract)
+            assert case.status == "RESOLVED" and case.resolution == "RESUME" and case.resolved_by == moderator
+            assert case.submission.version == 1 and case.superseded_request.status == "OBSOLETE"
+            assert case.statements.get().attachments.get().filename == "scope.txt"
+        if cancelled:
+            assert list(contract.cancellation_requests.order_by("pk").values_list("status", flat=True)) == ["WITHDRAWN", "DECLINED", "APPROVED"]
+            assert not second.submissions.exists()
+        else:
+            assert second.submissions.get(version=1).review.decision == "APPROVE"
         assert contract.hired_version.number == 4 and contract.amount == 300
         assert list(NegotiationRequest.objects.order_by("id").values_list("state", flat=True)) == ["SUPERSEDED", "AGREED"]
         assert [msg.to for msg in mail.outbox] == [[worker.email]]

@@ -17,7 +17,7 @@
 - Marketplace filters and sorting are functional and stored in the URL. The current implementation loads the collection before filtering; move to server-side pagination/filtering when volume warrants it.
 - New proposals use the job-detail submission drawer. Existing proposals open at `/proposals/:id`, with tabs for current terms, paginated negotiation history and the job brief. Both dashboards link directly to the participant workspace. Legacy job links with a proposal query redirect only when the job response includes that bid. A single delivery follows the flat proposal terms until the freelancer customizes the milestones. Fixed-price allocations are checked in integer cents; hourly plans use deliverables and cumulative due days.
 - Negotiation history loads the newest page first and displays rounds in chronological order. Earlier pages are available on demand. Comparing a counteroffer shows both snapshots, including milestone changes. HTTP 409 refreshes the job and history and requires a fresh decision. Final hiring sends the reviewed version and, for negotiated bids, its eligible agreement ID. A failed hire response is reconciled against the accepted bid and version.
-- Both participants open a shared contract workspace with agreed terms, execution milestones, deadlines and cancellation or dispute context. Final milestone approval completes the contract. Participants can request mutual cancellation through the API.
+- Both participants open a shared contract workspace with agreed terms, execution milestones, deadlines and cancellation or dispute context. Final milestone approval completes the contract. Participants can request mutual cancellation in Contract support.
 - Proposal submission uses the returned bid instead of creating a temporary fake bid.
 - Public copy does not claim unimplemented payments, verification badges, partner relationships, or live marketplace statistics.
 
@@ -34,7 +34,7 @@ npm run test:ui
 
 The browser suite uses Microsoft Edge and port 5174. It can start Vite itself or reuse an existing server at that address. Tests intercept API requests with isolated fixtures; they do not mutate the development database. Screenshots are written to ignored `test-results/`.
 
-From the repository root on Windows, run `Backend/env/Scripts/python.exe -B Frontend/tests/support/run_negotiation_live.py` for the integrated proposal workflow. The runner creates a uniquely named local PostgreSQL test database, logs in two synthetic users, serves the SPA on port 5187 and points its shared API client at an isolated Django server. It verifies the pinned contract version, two negotiation rounds and one captured hiring email before dropping the database. Screenshots are written to the live test's directory under `Frontend/test-results/`.
+From the repository root on Windows, run `Backend/env/Scripts/python.exe -B Frontend/tests/support/run_negotiation_live.py` for the integrated participant workspace workflow. The runner creates a uniquely named local PostgreSQL test database, logs in two synthetic participants and two unrelated profile-complete users, serves the SPA on port 5187 and points its shared API client at an isolated Django server. It checks the pinned hire, immutable delivery versions, private downloads and automatic completion before dropping the database. Direct workspace navigation and nested downloads are also exercised as unrelated clients and freelancers. File samples and private storage are temporary. Screenshots are written to the live test's directory under `Frontend/test-results/`.
 
 Theme fixtures cover the light default and persistence of the selected mode. A saved dark preference applies before React mounts.
 
@@ -64,7 +64,7 @@ The client sidebar reuses the authenticated account card, responsive drawer and 
 
 The API supplies negotiation, milestone, cancellation and dispute histories separately. The overview checks the latest round for six eligible bids at a time. A plus sign marks a lower bound while more proposals await checking. The client can check the next batch or refresh the workspace. Proposals awaiting the freelancer are excluded. The attention list previews up to four items from the checked proposals and three recent active contracts. A dispute freezes delivery and cancellation actions.
 
-Progress counts approved execution milestones. The summary shows the first milestone page and omits the progress bar on incomplete plans. Project rows use freelancer initials because the contract response has no freelancer photo or project thumbnail. Open contract leads to the shared, participant-scoped workspace. Cancellation and dispute decisions remain API-only.
+Progress counts approved execution milestones. The summary shows the first milestone page and omits the progress bar on incomplete plans. Project rows use freelancer initials because the contract response has no freelancer photo or project thumbnail. Open contract leads to the shared, participant-scoped workspace. Incoming cancellation requests link to Contract support. Participants can read dispute decisions in Contract support. Issuing a ruling requires the independent moderator API.
 
 ## Freelancer overview (Phase 2.5B)
 
@@ -80,4 +80,13 @@ The participant workspace at `/contracts/:id` opens execution milestones in agre
 
 The selected milestone loads its latest submissions before enabling participant actions. Freelancers can submit descriptions, HTTP(S) links and private files. Revised deliveries identify the previous version. Client reviews target the exact submission and version, with explicit approval confirmation or written revision feedback. A conflict or uncertain write triggers fresh reads before another decision. Progress and completion follow the returned contract and milestones. Each link has its own URL field. Browse or drop private files, then remove individual selections before submitting. Files with identical names remain separate. Version cards show review state and time, with the newest delivery expanded. Older versions load on demand. Authenticated downloads use the nested attachment endpoint.
 
-Cancellation and dispute mutation interfaces remain future work. Operational moderator assignment and the management/admin dashboard are deferred.
+Contract support uses the same authorized contract and its newest cancellation history page to determine the pending request. Older pages load on demand. A dashboard link pins the request UUID; a resolved link cannot authorize a decision on its replacement. A pending request permits ordinary work. The requester may withdraw, and the other participant may decline or explicitly confirm approval. Conflict and uncertain-write messages trigger authoritative reads before another decision.
+
+Set `DEALANCER_CANCELLATION_TEST=1` for the focused disposable browser scenario, which verifies withdrawal, decline, continued delivery review and cancellation with approved work preserved. The default live scenario still checks automatic completion.
+
+Participants can open a dispute in Contract support and optionally link a milestone or cancellation. Opening requires confirmation. The workspace refreshes case and cancellation state together. Both parties can add private evidence until an independent moderator resolves the case. The case detail supplies the exact pinned submission. Each download uses its dispute-specific attachment route. History pages load on demand. Use Refresh contract support to see another participant’s evidence or a moderator decision.
+
+For the focused disposable PostgreSQL browser workflow, set `DEALANCER_DISPUTE_TEST=1` and run the existing negotiation runner. This mode creates an independent test moderator in the temporary database. Operational moderator assignment and the management/admin dashboard are deferred.
+### Contract support navigation
+
+Cancellation and Disputes share the Contract support tab. A plain support link opens Disputes while a case is unresolved and Cancellation otherwise. The selected section is recorded in the URL for refresh and browser history. Existing request and case links select their corresponding section and retain the record UUID. The amber freeze notice links to the active case from either section and from the other contract tabs.

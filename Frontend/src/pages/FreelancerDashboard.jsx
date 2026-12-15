@@ -80,8 +80,14 @@ function DashboardContent({data, update, user, tab, select}) {
     if (!plan) continue;
     const notice = (list, label, priority, title=c.job_title, due=Infinity, milestone) =>
       list.push({label, priority, title, due, milestone, contract:c});
-    if (plan.dispute) notice(attention,"Review dispute case",3);
-    else if (plan.pending && plan.pending.requester_id !== user.id) notice(attention,"Respond to cancellation request",2);
+    if (plan.dispute) {
+      const incoming=plan.dispute.status==="OPEN" && plan.dispute.opened_by_id!==user.id;
+      (incoming?attention:waiting).push({label:incoming?"Incoming dispute · evidence optional":"Awaiting moderator decision",title:c.job_title,priority:3,due:Infinity,contract:c,caseId:plan.dispute.id});
+    }
+    else if (plan.pending) {
+      const outgoing=plan.pending.requester_id===user.id;
+      (outgoing?waiting:attention).push({label:outgoing?"Awaiting cancellation response":"Respond to cancellation request",title:c.job_title,priority:2,due:Infinity,contract:c,request:plan.pending.id});
+    }
     for (const m of plan.milestones) {
       if (!outstanding.has(m.status)) continue;
       const due = m.deadline ? Date.parse(m.deadline) : NaN;
@@ -119,8 +125,8 @@ function DashboardContent({data, update, user, tab, select}) {
     {!bids.length && <p>No proposals yet</p>}</div>;
   const noticeRow = (n,i) => {
     const body = <><span><strong>{n.title}</strong><small>{n.label}{n.milestone && " · "+n.contract.job_title}{n.milestone && Number.isFinite(n.due) && " · "+dateLabel(n.due)}</small></span><ChevronRight size={16}/></>;
-    return n.bid ? <Link key={i} to={proposalUrl(n.bid)}>{body}</Link> :
-      <button key={i} onClick={()=>select(n.contract,n.milestone)}>{body}</button>;
+    return n.caseId ? <Link key={i} to={"/contracts/"+n.contract.id+"?tab=support&case="+n.caseId}>{body}</Link> : n.bid ? <Link key={i} to={proposalUrl(n.bid)}>{body}</Link> :
+      <button key={i} onClick={()=>select(n.contract,n.milestone,n.request)}>{body}</button>;
   };
   return <div className="cd-content">
     {tab === "contracts" ? <section className="cd-panel">{data.contracts.map(project)}{!data.contracts.length && <p>No contracts yet.</p>}</section> :
@@ -138,7 +144,7 @@ function DashboardContent({data, update, user, tab, select}) {
       <div className="cd-middle"><section className="cd-panel fw-attention"><h2>Needs your attention</h2>
         {attention.slice(0,4).map(noticeRow)}{!attention.length && <p>No actions due in the records checked.</p>}
         {attention.length>4 && <small>Showing four of {attention.length} items.</small>}
-        {waiting.length>0 && <details><summary>Awaiting client ({waiting.length})</summary>{waiting.map(noticeRow)}</details>}</section>
+        {waiting.length>0 && <details><summary>{waiting.some(n=>n.caseId)?"Awaiting response":"Awaiting client"} ({waiting.length})</summary>{waiting.map(noticeRow)}</details>}</section>
       <section className="cd-panel"><div className="cd-heading"><h2>Work in progress</h2>{link("contracts","View all contracts")}</div>
         {active.slice(0,3).map(project)}{!active.length && <p>No active contracts yet.</p>}</section></div>
       <section className="cd-panel"><div className="cd-heading"><h2>Recent proposals</h2>{link("proposals","View all proposals")}</div>{proposalRows(data.bids.slice(0,3))}</section>
@@ -154,7 +160,7 @@ export default function FreelancerDashboard() {
   const tab = params.get("tab") === "work" ? "proposals" : params.get("tab");
   const [data,setData] = useState(null), [error,setError] = useState(""), [attempt,retry] = useState(0);
   const navigate = useNavigate();
-  const select = (contract, milestone) => navigate(`/contracts/${contract.id}` + (milestone ? `?milestone=${milestone}` : ""));
+  const select = (contract, milestone, request) => navigate(`/contracts/${contract.id}` + (request ? "?tab=support&request="+request : milestone ? `?milestone=${milestone}` : ""));
   useEffect(()=>{
     const controller = new AbortController();
     loadDashboard(controller.signal).then(result=>{if (!controller.signal.aborted) setData(result);})

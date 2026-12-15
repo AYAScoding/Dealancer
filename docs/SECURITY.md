@@ -45,6 +45,8 @@ Reasons and response comments are private to the two contract participants and a
 
 The deliveries storage alias uses Backend/core/private_deliveries, outside MEDIA_ROOT. Keep this directory private to the application account, outside web-server media and static mappings, and excluded from Git. The backend generates object names. A participant must follow the authorized contract, milestone, submission and attachment chain to download. Responses force a binary attachment, disable sniffing and prohibit caching. Keep the same access checks when replacing the Django storage alias with private object storage.
 
+The [live browser runner](../Frontend/UI-NOTES.md) exercises the API with unrelated, profile-complete accounts and known participant resource identifiers. It also checks private download contents against synthetic originals.
+
 Set SUBMISSION_MAX_FILE_BYTES (default 26214400), SUBMISSION_MAX_FILES (default 5), and SUBMISSION_FILE_TYPES (comma-separated subset of pdf,txt,png,jpg,jpeg) in the backend environment. PNG and JPEG files undergo image verification and decoding with a 25-million-pixel ceiling. Text must be UTF-8. PDF checks inspect header and end markers only. Descriptions are limited to 10,000 characters and each version accepts up to ten HTTP(S) links without credentials. Links are stored as text and the server never fetches them.
 
 Production requires malware scanning with quarantine until a clean result, request-size limits before multipart parsing, and storage quotas. This local implementation validates file formats. It does not scan for malware.
