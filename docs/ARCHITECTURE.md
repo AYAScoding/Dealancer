@@ -100,7 +100,7 @@ Reason and comment each allow up to 5,000 characters. The response includes id, 
 
 The cancellation service in contracts/cancellations.py takes the same job row lock as review and hiring, then reloads the contract and checks the exact request. A resolution, all affected statuses and activity commit together. Final approval expires any pending request inside the completion transaction. See [business rules](BUSINESS_RULES.md) for outcomes.
 
-Migration contracts.0003_mutual_cancellation preserves prior activity and adds no historical requests. The partial unique constraint prevents duplicate pending requests. PostgreSQL protects request history and requires approval before an active contract can be cancelled. The marketplace audit checks participants, parent status and linked events in the same snapshot as delivery evidence. Stop old writers during upgrade. Once new events exist, use a verified backup for rollback because the previous schema cannot represent them.
+Migration contracts.0003_mutual_cancellation preserves prior activity and adds no historical requests. The partial unique constraint prevents duplicate pending requests. PostgreSQL protects request history. With contracts.0004_disputes, cancellation of an active contract requires either an approved mutual request or a recorded CANCEL ruling by an independent authorized moderator. The marketplace audit checks participants, parent status and linked events in the same snapshot as delivery evidence. Stop old writers during upgrade. Once new events exist, use a verified backup for rollback because the previous schema cannot represent them.
 
 ## Dispute API
 

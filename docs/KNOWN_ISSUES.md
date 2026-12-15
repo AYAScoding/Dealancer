@@ -6,6 +6,8 @@ Verify current source/configuration before acting; this file records known limit
 
 - Django settings contain hardcoded local secrets and DEBUG configuration; configuration hardening/rotation is separate authorized work. TOTP secrets are stored as a plain database field; there is no recovery-code workflow.
 - Default Django cache is process-local and unsuitable for multi-worker 2FA. A deployment needs a shared cache with atomic `add`/`incr`; a Celery/Redis broker does not configure Django's cache.
+- JWTs are stored in browser localStorage and remain exposed to XSS. Private uploads have format checks. Production use requires malware scanning with quarantine, request-size limits before multipart parsing, and storage quotas. [Security requirements](SECURITY.md)
+- Moderation uses the API and an explicit `contracts.moderate_dispute` grant. Operational moderator assignment and the management dashboard remain deferred. [Dispute access](SECURITY.md#dispute-access)
 - Direct ORM and SQL writes can bypass marketplace services. Run `python manage.py audit_marketplace` from `Backend/core` to inspect historical lifecycle inconsistencies before deciding how to address individual records.
 
 ## Frontend and product
@@ -16,11 +18,12 @@ Verify current source/configuration before acting; this file records known limit
 - The delivery and approval API is available. Both dashboards open a shared contract workspace with private delivery history and version-specific reviews. File selection uses the documented default limits; the server enforces deployment-specific restrictions. Activity includes only recorded events. Nonparticipant actor names are unavailable in the activity response. Freelancer deadline totals initially cover a bounded preview because the API exposes plans per contract. Load more details to complete the count. Contract support loads cancellation history in pages of 20. A request can change in another session; conflicting decisions refresh the workspace. Marketplace ratings, payments, time tracking and messaging remain outside the current UI. Contract value is not paid earnings.
 - During workspace acceptance, one mocked marketplace run timed out waiting for the initial proposal dialog. Three focused repetitions passed without changes; the cause remains unconfirmed. The production build still reports the existing main-chunk size warning.
 
-- Production uploads require malware scanning. Account-view schema inference and enum naming diagnostics remain. See [security requirements](SECURITY.md).
+- Account-view schema inference and enum naming diagnostics remain.
 
 ## Documentation and verification cautions
 
 - Treat current source and committed migrations as authoritative. Use [project status](../PROJECT_STATUS.md) for the phase checkpoint.
+- The Phase 2.5D dispute races use separate PostgreSQL connections and verify the persisted outcome for whichever operation wins. They do not force both lock-acquisition orders for each race. The live browser conflict scenario verifies recovery from an HTTP 409 after a stale confirmation.
 - Do not deploy, reintroduce Render configuration, publish data, send real email, or enable external services without explicit request. Do not reset a development database or install dependencies to make checks pass.
 
 ## Historical verification records
@@ -41,7 +44,7 @@ During test teardown a Celery result object retried its Redis connection after t
 
 Migrations 0006–0008 succeeded first on a separate PostgreSQL database restored from a development dump, then on development under a marketplace write lock. Both had 10 jobs, 7 imported proposal versions with single milestones, 5 pinned contracts and zero marketplace audit findings. Checksums over all pre-existing job, bid and contract fields matched before and after each migration. The rehearsal copy and temporary archive were removed.
 
-All 39 PostgreSQL backend tests passed, including upgrades from 0005, rejection of an inconsistent contract, snapshot immutability and competing hires. Django system and migration checks passed. The focused Playwright hiring test passed with mocked API responses. The existing submission form creates a single milestone; custom plans are accepted through the API. Legacy PATCH clients that omit a version ID cannot detect another edit made since they last read the proposal.
+All 39 PostgreSQL backend tests passed, including upgrades from 0005, rejection of an inconsistent contract, snapshot immutability and competing hires. Django system and migration checks passed. The focused Playwright hiring test passed with mocked API responses. At Phase 2.1A, the proposal form created one milestone and custom plans were available through the API. The current form defaults to one milestone and supports custom plans. Legacy PATCH clients that omit a version ID cannot detect another edit made since they last read the proposal where the API allows the omission. [Current proposal UI](../Frontend/UI-NOTES.md#data-and-actions)
 
 ### Phase 2.1B local verification (2026-12-10)
 

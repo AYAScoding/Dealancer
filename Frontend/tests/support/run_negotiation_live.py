@@ -1,4 +1,5 @@
 """Run the browser workflow with authenticated synthetic accounts in an isolated PostgreSQL database."""
+import json
 import os
 from pathlib import Path
 import secrets
@@ -34,6 +35,78 @@ class QuietHandler(WSGIRequestHandler):
         pass
 
 
+RULINGS = ("REQUIRE_REVISION", "APPROVE_SUBMISSION", "CANCEL")
+
+
+def seed_contracts(owner, worker, category, scenarios):
+    from rest_framework.test import APIClient
+
+    api = APIClient(HTTP_HOST="127.0.0.1")
+    targets = {}
+    for scenario in scenarios:
+        job = Job.objects.create(client=owner, title=f"Contract scenario {scenario}",
+                                 budget_min=100, budget_max=900, description="Prepare two design deliverables.")
+        job.categories.add(category)
+        api.force_authenticate(worker)
+        bid = api.post("/api/bids/", {
+            "job": str(job.public_id), "cover_letter": "Two deliverables.", "proposed_amount": "300.00",
+            "estimated_days": 8, "milestones": [
+                {"scope": "Design exploration", "due_day": 3, "amount": "125.00"},
+                {"scope": "Final design files", "due_day": 8, "amount": "175.00"},
+            ],
+        }, format="json")
+        assert bid.status_code == 201, bid.data
+        api.force_authenticate(owner)
+        assert api.post(f"/api/bids/{bid.data['id']}/accept/").status_code == 200
+        contract = Contract.objects.get(job=job)
+        first, final = contract.execution_milestones.all()
+        root = f"/contracts/{contract.public_id}"
+        submissions = f"/api{root}/milestones/{first.public_id}/submissions/"
+        api.force_authenticate(worker)
+        delivery = api.post(submissions, {"description": "Approved design exploration."}, format="json")
+        assert delivery.status_code == 201
+        api.force_authenticate(owner)
+        assert api.post(f"{submissions}{delivery.data['id']}/review/",
+                        {"decision": "APPROVE", "version": 1}, format="json").status_code == 201
+        targets[scenario] = {"root": root, "milestone": str(final.public_id)}
+    return targets
+
+
+def verify_resolutions(targets, owner, moderator):
+    from contracts.models import SubmissionReview
+
+    for ruling, target in targets.items():
+        contract = Contract.objects.select_related("job").get(public_id=target["root"].rsplit("/", 1)[-1])
+        first, final = contract.execution_milestones.all()
+        case = contract.disputes.get()
+        statement = case.statements.get()
+        pinned = final.submissions.get(version=1)
+        assert case.status == "RESOLVED" and case.resolution == ruling
+        assert case.reviewed_by == case.resolved_by == moderator
+        assert case.milestone == final and case.submission == pinned
+        assert statement.author == owner and statement.attachments.get().filename == "scope.txt"
+        assert pinned.attachments.get().filename == "handoff.txt"
+        assert first.status == "APPROVED" and first.submissions.get().review.reviewer == owner
+        if ruling == "CANCEL":
+            assert contract.status == contract.job.status == "CANCELLED"
+            assert final.status == "CANCELLED_WITH_CONTRACT"
+            assert not SubmissionReview.objects.filter(submission=pinned).exists()
+            assert contract.activities.get(kind="CANCELLED").dispute == case
+        else:
+            revision = ruling == "REQUIRE_REVISION"
+            assert pinned.review.reviewer == moderator and pinned.review.comment == case.explanation
+            assert pinned.review.decision == ("REQUEST_REVISION" if revision else "APPROVE")
+            assert final.status == ("SUBMITTED" if revision else "APPROVED")
+            assert contract.status == ("ACTIVE" if revision else "COMPLETED")
+            assert contract.job.status == ("IN_PROGRESS" if revision else "COMPLETED")
+            if revision:
+                second = final.submissions.get(version=2)
+                assert second.description == "Revised according to the ruling."
+                assert not SubmissionReview.objects.filter(submission=second).exists()
+        assert final.submissions.count() == (2 if ruling == "REQUIRE_REVISION" else 1)
+        print(f"Verified persisted {ruling} outcome, actors and evidence.")
+
+
 def run():
     config = connection.settings_dict
     if connection.vendor != "postgresql" or config["HOST"] not in ("localhost", "127.0.0.1"):
@@ -63,7 +136,10 @@ def run():
         profile.save()
         profile.categories.add(category)
         profile.skills.add(Skill.objects.create(category=category, name="Design systems"))
-        for role in ("CLIENT", "FREELANCER"):
+        conflict_run = os.environ.get("DEALANCER_DISPUTE_CONFLICT_TEST") == "1"
+        resolution_run = os.environ.get("DEALANCER_RESOLUTION_TEST") == "1"
+        focused_run = conflict_run or resolution_run
+        for role in (() if focused_run else ("CLIENT", "FREELANCER")):
             outsider = CustomUser.objects.create_user(email=f"other-{role.lower()}@example.invalid",
                 password=password, role=role, first_name="Other", last_name="Participant", is_verified=True)
             if role == "CLIENT":
@@ -76,29 +152,56 @@ def run():
                 profile.skills.add(Skill.objects.get(name="Design systems"))
             profile.save()
         dispute_run = os.environ.get("DEALANCER_DISPUTE_TEST") == "1"
-        if dispute_run:
+        if not conflict_run and (dispute_run or resolution_run):
             from django.contrib.auth.models import Permission
             moderator = CustomUser.objects.create_user(email="moderator@example.invalid", password=password,
                                                       role="CLIENT", is_verified=True)
             moderator.user_permissions.add(Permission.objects.get(content_type__app_label="contracts", codename="moderate_dispute"))
-        job = Job.objects.create(client=owner, title="Design a studio portfolio", budget_min=100, budget_max=900,
-                                 description="Create a portfolio and prepare a reviewed handoff.")
-        job.categories.add(category)
+        if conflict_run:
+            target = seed_contracts(owner, worker, category, ("duplicate dispute",))["duplicate dispute"]
+        elif resolution_run:
+            targets = seed_contracts(owner, worker, category, RULINGS)
+        else:
+            job = Job.objects.create(client=owner, title="Design a studio portfolio", budget_min=100, budget_max=900,
+                                     description="Create a portfolio and prepare a reviewed handoff.")
+            job.categories.add(category)
         with tempfile.TemporaryDirectory() as samples, make_server("127.0.0.1", 0, get_wsgi_application(), server_class=LocalServer, handler_class=QuietHandler) as server:
-            Image.init()  # The PDF writer uses the JPEG encoder internally.
-            sample = Image.new("RGB", (4, 4), "green")
-            for ext in ("pdf", "png", "jpg", "jpeg"):
-                sample.save(Path(samples) / f"sample.{ext}")
+            if not focused_run:
+                Image.init()  # The PDF writer uses the JPEG encoder internally.
+                sample = Image.new("RGB", (4, 4), "green")
+                for ext in ("pdf", "png", "jpg", "jpeg"):
+                    sample.save(Path(samples) / f"sample.{ext}")
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
                 env = {**os.environ, "DEALANCER_NEGOTIATION_TEST":"1", "DEALANCER_BROWSER_PASSWORD":password,
-                       "DEALANCER_SAMPLES":samples, "DEALANCER_JOB_ID":str(job.public_id), "VITE_API_BASE_URL":f"http://127.0.0.1:{server.server_port}/api"}
+                       "VITE_API_BASE_URL":f"http://127.0.0.1:{server.server_port}/api"}
+                if conflict_run:
+                    env["DEALANCER_DISPUTE_CONFLICT_TARGET"] = target["root"]
+                    scenario = "stale dispute opening recovers from a live conflict"
+                elif resolution_run:
+                    env["DEALANCER_RESOLUTION_TARGETS"] = json.dumps(targets)
+                    scenario = "moderator ruling:"
+                else:
+                    env.update(DEALANCER_SAMPLES=samples, DEALANCER_JOB_ID=str(job.public_id))
+                    scenario = "two participants negotiate"
                 subprocess.run([shutil.which("node"), "node_modules/@playwright/test/cli.js", "test",
-                                "negotiation-live.spec.js", "--workers=1"], cwd=frontend, env=env, check=True)
+                                "negotiation-live.spec.js", "--workers=1", "--grep", scenario],
+                               cwd=frontend, env=env, check=True)
             finally:
                 server.shutdown()
                 thread.join()
+        if conflict_run:
+            contract = Contract.objects.select_related("job").get(public_id=target["root"].rsplit("/", 1)[-1])
+            case = contract.disputes.get()
+            assert (case.status, case.opened_by) == ("OPEN", owner)
+            assert (contract.status, contract.job.status) == ("ACTIVE", "IN_PROGRESS")
+            assert contract.activities.get(kind="DISPUTE_OPENED").dispute == case
+            print("Verified one persisted dispute and one opening activity after the conflict.")
+            return
+        if resolution_run:
+            verify_resolutions(targets, owner, moderator)
+            return
         contract = Contract.objects.get(job=job)
         job.refresh_from_db()
         cancelled = os.environ.get("DEALANCER_CANCELLATION_TEST") == "1"

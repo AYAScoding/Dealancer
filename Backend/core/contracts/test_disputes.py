@@ -8,7 +8,7 @@ from django.contrib import admin
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from django.db import IntegrityError, connection, connections, transaction
-from django.test import TestCase, TransactionTestCase
+from django.test import RequestFactory, TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -99,6 +99,12 @@ class DisputeTests(DisputeFixtures, TestCase):
             self.assertEqual(self.api.get(self.url).status_code, 404)
             self.assertEqual(self.post(self.second, self.url, self.body).status_code, 404)
             self.assertEqual(self.post(self.second, self.case + "start-review/").status_code, 404)
+            self.assertEqual(self.post(self.second, self.case + "resolve/", {
+                "resolution": "CANCEL", "explanation": "No explicit grant"}).status_code, 404)
+            request = RequestFactory().get("/admin/")
+            request.user = self.second
+            for model in (Dispute, DisputeStatement, DisputeAttachment):
+                self.assertFalse(admin.site._registry[model].has_view_permission(request))
         self.start()
         self.assertEqual(self.post(self.owner, self.case + "resolve/", {
             "resolution": "CANCEL", "explanation": "I agree"}).status_code, 403)
@@ -110,6 +116,7 @@ class DisputeTests(DisputeFixtures, TestCase):
         self.assertEqual(self.resolve().status_code, 200)
         self.assertEqual(self.api.get(self.base).status_code, 404)
         self.assertEqual(self.api.get(self.case).status_code, 200)
+        self.assertEqual(Dispute.objects.get().resolved_by, self.mod)
 
     def test_private_statements_exact_parent_and_new_evidence_conflict(self):
         item = self.submit(files=[upload()]).data
@@ -141,12 +148,18 @@ class DisputeTests(DisputeFixtures, TestCase):
                 self.assertIn("attachment", response["Content-Disposition"])
                 self.assertIn("no-store", response["Cache-Control"])
                 self.assertEqual(b"".join(response.streaming_content), b"Work in progress")
-        self.api.force_authenticate(self.second)
-        for link in (url, path, delivery):
-            self.assertEqual(self.api.get(link).status_code, 404)
-        self.assertEqual(self.post(self.second, url, {"text": "No"}).status_code, 404)
+        for outsider in (self.second, self.account("other-client", "CLIENT")):
+            self.api.force_authenticate(outsider)
+            self.assertEqual(self.api.get("/api/disputes/").data["count"], 0)
+            for link in (self.url, self.case, url, path, delivery):
+                self.assertEqual(self.api.get(link).status_code, 404)
+            self.assertEqual(self.post(outsider, url, {"text": "No"}).status_code, 404)
+        self.assertEqual(DisputeStatement.objects.count(), 2)
         self.assertEqual(self.resolve(latest_statement_id=latest).status_code, 200)
-        self.assertEqual(self.post(self.first, url, {"text": "Late"}).status_code, 409)
+        self.api.force_authenticate(self.first)
+        self.assertEqual(self.api.post(url, {"text": "Late", "files": [upload("late.txt")]},
+                                       format="multipart").status_code, 409)
+        self.assertEqual(DisputeStatement.objects.count(), 2)
         self.assertIn("Orphans: 0. Missing: 0", self.audit("audit_delivery_files"))
         self.assertIn("Findings: 0", self.audit())
         self.open_case(self.first)
@@ -155,7 +168,7 @@ class DisputeTests(DisputeFixtures, TestCase):
         self.assertIn(file["id"], self.audit("audit_delivery_files"))
 
     def test_revision_and_approval_use_exact_version_and_real_reviewer(self):
-        original = self.submit().data
+        original = self.submit(files=[upload("original.txt")]).data
         self.open_case()
         self.start()
         self.assertEqual(self.resolve("REQUIRE_REVISION", submission_id=original["id"], version=1).status_code, 200)
@@ -164,9 +177,15 @@ class DisputeTests(DisputeFixtures, TestCase):
         self.start()
         self.assertEqual(self.resolve("APPROVE_SUBMISSION", submission_id=original["id"], version=1).status_code, 409)
         self.assertEqual(self.resolve().status_code, 200)
-        revision = self.submit(previous_submission_id=original["id"]).data
+        revision = self.submit(previous_submission_id=original["id"], files=[upload("revision.txt")]).data
         self.open_case(self.first)
         self.start()
+        # A moderator may download the pinned version only, even when both versions share a milestone.
+        self.api.force_authenticate(self.mod)
+        downloads = self.case + "submissions/"
+        for submission, attachment in ((original, original), (revision, original)):
+            path = f"{downloads}{submission['id']}/attachments/{attachment['attachments'][0]['id']}/download/"
+            self.assertEqual(self.api.get(path).status_code, 404)
         self.assertEqual(self.resolve("APPROVE_SUBMISSION").status_code, 400)
         for uid, number in ((original["id"], 1), (revision["id"], 1), (str(uuid4()), 2)):
             self.assertEqual(self.resolve("APPROVE_SUBMISSION", submission_id=uid, version=number).status_code, 409)
@@ -286,7 +305,7 @@ class ConcurrentDisputes(DisputeFixtures, TransactionTestCase):
                     cursor.execute("SELECT pg_backend_pid()")
                     pid, = cursor.fetchone()
                 with connection.execute_wrapper(synchronize):
-                    response = api.post(url, data, format="json")
+                    response = api.post(url, data, format="multipart" if "files" in data else "json")
                 return response.status_code, pid
             finally:
                 connections.close_all()
@@ -302,23 +321,44 @@ class ConcurrentDisputes(DisputeFixtures, TransactionTestCase):
     def test_duplicate_open(self):
         codes = self.race((self.first, self.url, self.body), (self.owner, self.url, self.body))
         self.assertCountEqual(codes, [201, 409])
-        self.assertEqual(Dispute.objects.count(), 1)
+        case = self.contract.disputes.get()
+        self.assertEqual(case.opened_by, self.first if codes[0] == 201 else self.owner)
+        self.assertEqual(case.status, "OPEN")
+        self.assertEqual(self.contract.activities.get(kind="DISPUTE_OPENED").dispute, case)
 
     def test_final_approval_against_dispute(self):
         item = self.submit().data
         codes = self.race((self.first, self.url, self.body),
                           (self.owner, self.path + item["id"] + "/review/", {"decision": "APPROVE", "version": 1}))
         self.assertCountEqual(codes, [201, 409])
-        self.assertEqual(self.contract.status, "ACTIVE" if codes[0] == 201 else "COMPLETED")
-        self.assertEqual(Dispute.objects.exists(), codes[0] == 201)
+        opened = codes[0] == 201
+        self.assertEqual((self.contract.status, self.contract.job.status),
+                         ("ACTIVE", "IN_PROGRESS") if opened else ("COMPLETED", "COMPLETED"))
+        self.milestone.refresh_from_db()
+        self.assertEqual(self.milestone.status, "SUBMITTED" if opened else "APPROVED")
+        if opened:
+            self.assertEqual(str(self.contract.disputes.get().submission.public_id), item["id"])
+            self.assertFalse(SubmissionReview.objects.exists())
+        else:
+            self.assertFalse(self.contract.disputes.exists())
+            self.assertEqual(SubmissionReview.objects.get().reviewer, self.owner)
 
     def test_cancellation_against_dispute(self):
         pending = self.post(self.first, self.base + "cancellations/", {"reason": "Stop"}).data
         path = self.base + "cancellations/" + pending["id"] + "/respond/"
         codes = self.race((self.first, self.url, self.body), (self.owner, path, {"decision": "APPROVE"}))
         self.assertIn(codes, [(201, 409), (409, 200)])
-        self.assertEqual(self.contract.status, "ACTIVE" if codes[0] == 201 else "CANCELLED")
-        self.assertEqual(self.contract.cancellation_requests.get().status, "OBSOLETE" if codes[0] == 201 else "APPROVED")
+        opened = codes[0] == 201
+        self.assertEqual((self.contract.status, self.contract.job.status),
+                         ("ACTIVE", "IN_PROGRESS") if opened else ("CANCELLED", "CANCELLED"))
+        request = self.contract.cancellation_requests.get()
+        self.assertEqual(request.status, "OBSOLETE" if opened else "APPROVED")
+        self.milestone.refresh_from_db()
+        self.assertEqual(self.milestone.status, "OPEN" if opened else "CANCELLED_WITH_CONTRACT")
+        if opened:
+            self.assertEqual(self.contract.disputes.get().superseded_request, request)
+        else:
+            self.assertFalse(self.contract.disputes.exists())
 
     def test_competing_moderators(self):
         self.open_case()
@@ -328,14 +368,39 @@ class ConcurrentDisputes(DisputeFixtures, TransactionTestCase):
         codes = self.race((self.mod, path, {"resolution": "RESUME", "explanation": "Continue"}),
                           (self.second, path, {"resolution": "CANCEL", "explanation": "Stop"}))
         self.assertCountEqual(codes, [200, 409])
-        self.assertEqual(self.contract.status, "ACTIVE" if codes[0] == 200 else "CANCELLED")
-        self.assertEqual(ContractActivity.objects.filter(kind="DISPUTE_RESOLVED").count(), 1)
+        resumed = codes[0] == 200
+        self.assertEqual((self.contract.status, self.contract.job.status),
+                         ("ACTIVE", "IN_PROGRESS") if resumed else ("CANCELLED", "CANCELLED"))
+        case = self.contract.disputes.get()
+        self.assertEqual(case.status, "RESOLVED")
+        self.assertEqual((case.resolution, case.resolved_by, case.explanation),
+                         ("RESUME", self.mod, "Continue") if resumed else ("CANCEL", self.second, "Stop"))
+        self.assertEqual(self.contract.activities.get(kind="DISPUTE_RESOLVED").actor, case.resolved_by)
 
     def test_evidence_against_resolution(self):
         self.open_case()
         self.start()
-        codes = self.race((self.first, self.case + "statements/", {"text": "More evidence"}),
-                          (self.mod, self.case + "resolve/", {"resolution": "RESUME", "explanation": "Continue"}))
+        statements = self.case + "statements/"
+        initial = self.post(self.owner, statements, {"text": "Original evidence"})
+        self.assertEqual(initial.status_code, 201)
+        codes = self.race((self.first, statements, {"text": "More evidence", "files": [upload("new.txt")]}),
+                          (self.mod, self.case + "resolve/", {
+                              "resolution": "RESUME", "explanation": "Continue",
+                              "latest_statement_id": initial.data["id"],
+                          }))
         self.assertIn(codes, [(201, 409), (409, 200)])
-        self.assertEqual(Dispute.objects.get().status, "UNDER_REVIEW" if codes[0] == 201 else "RESOLVED")
-        self.assertEqual(DisputeStatement.objects.exists(), codes[0] == 201)
+        accepted = codes[0] == 201
+        case = self.contract.disputes.get()
+        self.assertEqual(case.status, "UNDER_REVIEW" if accepted else "RESOLVED")
+        self.assertEqual(list(case.statements.order_by("pk").values_list("text", flat=True)),
+                         ["Original evidence", "More evidence"] if accepted else ["Original evidence"])
+        if accepted:
+            attachment = DisputeAttachment.objects.get(statement__dispute=case)
+            self.assertEqual(attachment.statement.author, self.first)
+            self.assertEqual((self.root / attachment.storage_key).read_bytes(), b"Work in progress")
+            self.assertFalse(self.contract.activities.filter(kind="DISPUTE_RESOLVED").exists())
+        else:
+            self.assertEqual(case.resolved_by, self.mod)
+            self.assertFalse(DisputeAttachment.objects.exists())
+            self.assertFalse(list(self.root.iterdir()))
+        self.assertIn("Orphans: 0. Missing: 0", self.audit("audit_delivery_files"))

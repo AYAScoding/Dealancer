@@ -1,6 +1,6 @@
 # Dealancer project status
 
-Branch: `feature/contract-lifecycle`. Phase 2.4B implementation checkpoint: `b9ed96a`. Repository cleanup: `b9e493f`.
+The current checkpoint on `feature/contract-lifecycle` is Phase 2.5D.3c final acceptance. The verification changes are uncommitted on top of `1dafcfb`. [Acceptance record](#phase-25d3c-final-acceptance)
 
 | Completed phase | Delivered |
 | --- | --- |
@@ -9,7 +9,7 @@ Branch: `feature/contract-lifecycle`. Phase 2.4B implementation checkpoint: `b9e
 | 2.2 and 2.3 | Execution milestones, private versioned deliveries, revision requests and automatic completion on final approval |
 | 2.4A and 2.4B | Mutual cancellation, disputes, private evidence and independent moderator decisions |
 
-**Backend checkpoint (11 December 2026).** 99 PostgreSQL backend tests and 16 mocked frontend workspace tests passed. Migration `contracts.0004_disputes` was rehearsed and applied locally. The marketplace and private-file audits reported zero findings. OpenAPI validated with account-view and enum diagnostics. [Verification history and current limitations](docs/KNOWN_ISSUES.md)
+**Phase 2.4B backend checkpoint (11 December 2026, `b9ed96a`).** 99 PostgreSQL backend tests and 16 mocked frontend workspace tests passed. Migration `contracts.0004_disputes` was rehearsed and applied locally. The marketplace and private-file audits reported zero findings. OpenAPI validated with account-view and enum diagnostics. [Verification history and current limitations](docs/KNOWN_ISSUES.md)
 
 **Phase 2.5A client dashboard.** The client dashboard has role-specific navigation, proposal decisions, milestone progress and a read-only contract summary.  Operational moderator assignment and the management/admin dashboard are deferred. [Participant UI priorities](Frontend/UI-NOTES.md)
 
@@ -45,3 +45,13 @@ Proposal workspace verification: 26 mocked browser regressions passed, including
 **Phase 2.5D.2 verification (14 December 2026).** All 31 mocked Playwright regressions passed, including case and statement pagination, the four resolution displays, interrupted openings and stale statements. The disposable PostgreSQL browser run verified cancellation obsolescence, a rejected cancellation during the freeze, a pinned version 1 download, persisted private statement evidence, an independent permitted moderator’s RESUME decision and subsequent contract completion. Production build, changed-file ESLint and Git whitespace checks passed. Desktop light/dark and mobile screenshots were inspected. Live coverage of the remaining decisions and concurrency is deferred to 2.5D.3.
 
 **Contract support navigation (15 December 2026).** Cancellation and Disputes have separate, bookmarkable views within the shared workspace. Case and request links preserve the exact record. Seven focused mocked browser regressions passed across both participant roles, including refresh, stale actions, and mobile layouts. Production build and changed-file ESLint passed. [Frontend navigation notes](Frontend/UI-NOTES.md)
+
+**Phase 2.5D.3a moderator resolution verification (15 December 2026).** Three focused browser scenarios passed against disposable PostgreSQL. Both participants saw the ruling, recorded review where applicable, and read-only evidence. The freelancer downloaded the preserved delivery and statement files and resubmitted after a revision ruling. Moderator approval of the last milestone completed the job and contract. Moderator cancellation preserved approved work, closed the unfinished milestone and created no review for the pinned delivery. The runner verified persisted statuses, moderator attribution and evidence. Live concurrency verification remains deferred to 2.5D.3b. [Run instructions](Frontend/UI-NOTES.md)
+
+**Phase 2.5D.3b authorization and concurrency verification (15 December 2026).** All 12 targeted `contracts.test_disputes` tests passed on disposable PostgreSQL. They covered known foreign and mismatched UUIDs, moderator grants and independence, rollback, private evidence integrity, and five races using separate database connections. The races checked duplicate opening, opening versus final or cancellation approval, competing rulings, and new evidence versus a resolution referencing the previous statement. One focused browser test passed against disposable PostgreSQL. A stale dispute confirmation received HTTP 409, refreshed to the winning case and freeze notice, and sent one write. The runner confirmed one persisted case and opening activity. Changed-file ESLint and Git whitespace checks passed. [Browser run instructions](Frontend/UI-NOTES.md)
+
+## Phase 2.5D.3c final acceptance
+
+Phase 2.5D is accepted for local use as of 15 December 2026. All 38 mocked Playwright regressions and all 99 backend tests on disposable PostgreSQL passed. The production build, ESLint on the changed Playwright spec, and Git whitespace checks passed. The build retained the existing chunk-size warning. The reviewed diff contains test and documentation changes.
+
+Acceptance reuses the recorded live participant results for mutual cancellation, dispute freeze and `RESUME`, all three other moderator rulings, and recovery from stale dispute confirmation. The five PostgreSQL races verify the persisted outcome for whichever operation acquires the lock first. The tests do not force both lock-acquisition orders for each race. Moderator operations remain API-only. [Live verification instructions](Frontend/UI-NOTES.md) · [Remaining limitations](docs/KNOWN_ISSUES.md)
