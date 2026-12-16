@@ -16,15 +16,15 @@ class IntegrityTests(MarketplaceFixtures, TestCase):
     def test_duration_api_and_database(self):
         self.api.force_authenticate(self.first)
         for days in (0, -1):
-            response = self.api.patch(f"/api/bids/{self.bid.pk}/", {"estimated_days": days})
+            response = self.api.patch(f"/api/bids/{self.bid.public_id}/", {"estimated_days": days})
             self.assertEqual(response.status_code, 400)
             self.assertIn("estimated_days", response.data)
             with self.assertRaises(IntegrityError), transaction.atomic():
                 Bid.objects.filter(pk=self.bid.pk).update(estimated_days=days)
-        self.assertEqual(self.api.patch(f"/api/bids/{self.bid.pk}/", {"estimated_days": 1}).status_code, 200)
+        self.assertEqual(self.api.patch(f"/api/bids/{self.bid.public_id}/", {"estimated_days": 1}).status_code, 200)
 
     def test_duplicate_ids(self):
-        for url, actor in [(f"/api/jobs/{self.job.pk}/", self.owner), ("/api/auth/me/profile/", self.first)]:
+        for url, actor in [(f"/api/jobs/{self.job.public_id}/", self.owner), ("/api/auth/me/profile/", self.first)]:
             self.api.force_authenticate(actor)
             for field, pk in [("category_ids", self.category.pk), ("skill_ids", self.skill.pk)]:
                 response = self.api.patch(url, {field: [pk, str(pk)]}, format="json")
@@ -55,7 +55,7 @@ class IntegrityTests(MarketplaceFixtures, TestCase):
         self.owner.is_staff = self.owner.is_superuser = True
         self.owner.save()
         self.client.force_login(self.owner)
-        for obj in [self.job, self.bid, Contract.objects.get()]:
+        for obj in [self.job, self.bid, self.bid.current_version, self.bid.milestones.get(), Contract.objects.get()]:
             prefix = "admin:jobs_" + obj._meta.model_name
             change = reverse(prefix + "_change", args=[obj.pk])
             self.assertEqual(self.client.get(change).status_code, 200)

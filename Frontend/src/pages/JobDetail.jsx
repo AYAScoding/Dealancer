@@ -1,125 +1,50 @@
 import { useContext, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Send } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
-import { apiError, money } from "../services/collections";
+import { apiError, money, proposalPrice } from "../services/collections";
 import {
   Alert,
   Badge,
   Button,
   Card,
-  Drawer,
   EmptyState,
   LoadingState,
   PageHeader,
   StatusBadge,
 } from "../components/ui";
 
+const publicId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 export default function JobDetail() {
   const { id } = useParams();
+  return <Job key={id} id={id}/>;
+}
+
+function Job({id}) {
+  const navigate = useNavigate();
   const { user } = useContext(AuthContext);
   const [job, setJob] = useState(null);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [panel, setPanel] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
-  const [form, setForm] = useState({
-    cover_letter: "",
-    proposed_amount: "",
-    estimated_days: "",
-  });
+  const [search] = useSearchParams();
   const client = user?.role === "CLIENT";
   const owner = client && String(job?.client_id) === String(user?.id);
   useEffect(() => {
+    if (!publicId.test(id)) return;
     const controller = new AbortController();
     api
       .get(`/jobs/${id}/`, { signal: controller.signal })
-      .then((response) => setJob(response.data))
+      .then((response) => { if (!controller.signal.aborted) setJob(response.data); })
       .catch((err) => {
         if (!controller.signal.aborted)
           setError(apiError(err, "This project could not be loaded."));
       });
     return () => controller.abort();
   }, [id]);
-  function openPanel(value) {
-    setActionError("");
-    setMessage("");
-    setPanel(value);
-  }
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    setActionError("");
-    try {
-      const { data } = await api.post("/bids/", {
-        job: job.id,
-        cover_letter: form.cover_letter,
-        proposed_amount: Number(form.proposed_amount),
-        estimated_days: Number(form.estimated_days),
-      });
-      setJob((previous) => ({
-        ...previous,
-        bids: [...(previous.bids || []), data],
-      }));
-      setMessage("Your proposal was submitted successfully.");
-      setPanel(null);
-    } catch (err) {
-      setActionError(apiError(err, "Your proposal could not be submitted."));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function hire() {
-    setBusy(true);
-    setActionError("");
-    const bid = panel;
-    try {
-      const { data } = await api.post(`/bids/${bid.id}/accept/`);
-      setJob((previous) => ({
-        ...previous,
-        status: "IN_PROGRESS",
-        bids: previous.bids.map((item) =>
-          item.id === bid.id
-            ? data
-            : item.status === "PENDING"
-              ? { ...item, status: "REJECTED" }
-              : item,
-        ),
-      }));
-      setMessage("Freelancer hired. Your contract is ready in your workspace.");
-      setPanel(null);
-    } catch (err) {
-      // A post-commit notification error must not turn a completed hire into a false failure.
-      try {
-        const { data } = await api.get(`/jobs/${id}/`);
-        setJob(data);
-        if (
-          data.bids?.some(
-            (item) => item.id === bid.id && item.status === "ACCEPTED",
-          )
-        ) {
-          setMessage(
-            "Freelancer hired. Your contract is ready in your workspace.",
-          );
-          setPanel(null);
-        } else
-          setActionError(
-            apiError(
-              err,
-              "Hiring was not completed. Please review the current project status.",
-            ),
-          );
-      } catch {
-        setActionError(
-          "We could not confirm the hiring status. Refresh the project before trying again.",
-        );
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
+  const selected = job?.bids?.find(item => String(item.id) === search.get("proposal"));
+  if (!publicId.test(id)) return <Alert>This project link is invalid.</Alert>;
+  if (selected) return <Navigate replace to={`/proposals/${selected.id}`}/>;
   if (error) return <Alert>{error}</Alert>;
   if (!job) return <LoadingState label="Loading project details" />;
   const ownBid = !client ? job.bids?.[0] : null;
@@ -139,7 +64,6 @@ export default function JobDetail() {
       >
         <StatusBadge status={job.status} />
       </PageHeader>
-      {message && <Alert variant="success">{message}</Alert>}
       <div className="detail-layout">
         <div>
           <Card className="detail-copy">
@@ -174,12 +98,12 @@ export default function JobDetail() {
                     <div>
                       <h3>{bid.freelancer}</h3>
                       <div className="row-meta">
-                        <span>{money(bid.proposed_amount)}</span>
+                        <span>{proposalPrice(bid.proposed_amount)}</span>
                         <span>{bid.estimated_days} days</span>
                         <StatusBadge status={bid.status} />
                       </div>
                     </div>
-                    <Button variant="secondary" onClick={() => openPanel(bid)}>
+                    <Button variant="secondary" onClick={() => navigate("/proposals/"+bid.id)}>
                       Review
                       <ArrowUpRight size={15} />
                     </Button>
@@ -201,8 +125,9 @@ export default function JobDetail() {
               </div>
               <p>{ownBid.cover_letter}</p>
               <div className="row-meta" style={{ marginTop: 20 }}>
-                <strong>{money(ownBid.proposed_amount)}</strong>
+                <strong>{proposalPrice(ownBid.proposed_amount)}</strong>
                 <span>{ownBid.estimated_days} days</span>
+                <Button variant="secondary" onClick={() => navigate("/proposals/"+ownBid.id)}>Manage proposal</Button>
               </div>
             </Card>
           )}
@@ -236,7 +161,7 @@ export default function JobDetail() {
             <Button
               icon={Send}
               disabled={job.status !== "OPEN"}
-              onClick={() => openPanel("proposal")}
+              onClick={() => navigate(`/jobs/${job.id}/proposal/new`)}
             >
               {job.status === "OPEN"
                 ? "Submit a proposal"
@@ -251,99 +176,6 @@ export default function JobDetail() {
           )}
         </Card>
       </div>
-      <Drawer
-        open={Boolean(panel)}
-        title={panel === "proposal" ? "Your proposal" : "Review proposal"}
-        onClose={() => {
-          if (!busy) setPanel(null);
-        }}
-      >
-        {panel === "proposal" ? (
-          <form onSubmit={submit}>
-            <p className="muted" style={{ fontSize: 13, marginBottom: 25 }}>
-              {job.title}
-            </p>
-            <label className="field">
-              Proposed amount ($)
-              <input
-                type="number"
-                min="1"
-                step="0.01"
-                required
-                value={form.proposed_amount}
-                onChange={(event) =>
-                  setForm({ ...form, proposed_amount: event.target.value })
-                }
-              />
-            </label>
-            <label className="field">
-              Estimated delivery (days)
-              <input
-                type="number"
-                min="1"
-                step="1"
-                required
-                value={form.estimated_days}
-                onChange={(event) =>
-                  setForm({ ...form, estimated_days: event.target.value })
-                }
-              />
-            </label>
-            <label className="field">
-              Cover letter
-              <textarea
-                required
-                rows={7}
-                value={form.cover_letter}
-                onChange={(event) =>
-                  setForm({ ...form, cover_letter: event.target.value })
-                }
-                placeholder="Your approach, relevant experience, and what you can deliver."
-              />
-            </label>
-            {actionError && <Alert>{actionError}</Alert>}
-            <div className="heading-actions">
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => setPanel(null)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" icon={Send} disabled={busy}>
-                {busy ? "Submitting..." : "Send proposal"}
-              </Button>
-            </div>
-          </form>
-        ) : (
-          panel && (
-            <>
-              <h3 style={{ fontSize: 23, marginBottom: 14 }}>
-                {panel.freelancer}
-              </h3>
-              <StatusBadge status={panel.status} />
-              <p className="muted" style={{ marginTop: 24 }}>
-                {money(panel.proposed_amount)} &middot; {panel.estimated_days}{" "}
-                days
-              </p>
-              <p style={{ whiteSpace: "pre-wrap" }}>{panel.cover_letter}</p>
-              {actionError && <Alert>{actionError}</Alert>}
-              {job.status === "OPEN" && panel.status === "PENDING" && (
-                <>
-                  <p className="muted">
-                    Accepting creates a contract for{" "}
-                    {money(panel.proposed_amount)} and closes the project to
-                    other proposals.
-                  </p>
-                  <Button disabled={busy} onClick={hire}>
-                    {busy ? "Confirming..." : "Confirm & hire freelancer"}
-                  </Button>
-                </>
-              )}
-            </>
-          )
-        )}
-      </Drawer>
     </>
   );
 }

@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 from users.models import CustomUser, Skill, SkillCategory
 from .models import Bid, Contract, Job
 from .services import accept_bid
+from .proposals import publish_terms
 
 
 class MarketplaceFixtures:
@@ -47,11 +48,14 @@ class MarketplaceFixtures:
         return job
 
     def make_bid(self, freelancer):
-        return Bid.objects.create(job=self.job, freelancer=freelancer, proposed_amount="42.50",
+        bid = Bid.objects.create(job=self.job, freelancer=freelancer, proposed_amount="42.50",
                                   estimated_days=2, cover_letter="Proposal")
 
+        bid.refresh_from_db()
+        return publish_terms(bid, {}, None)
+
     def hire(self):
-        return self.api.post(f"/api/bids/{self.bid.pk}/accept/")
+        return self.api.post(f"/api/bids/{self.bid.public_id}/accept/")
 
     def assert_hired(self, winner):
         contract = Contract.objects.get(job=self.job)
@@ -65,6 +69,8 @@ class MarketplaceFixtures:
         winner.refresh_from_db()
         self.assertEqual(contract.amount, winner.proposed_amount)
         self.assertEqual(contract.status, Contract.Status.ACTIVE)
+        self.assertEqual(list(contract.execution_milestones.values_list("source_id", flat=True)),
+                         list(contract.hired_version.milestones.values_list("pk", flat=True)))
 
 
 class MarketplaceTests(MarketplaceFixtures, TestCase):
@@ -91,21 +97,21 @@ class MarketplaceTests(MarketplaceFixtures, TestCase):
 
     def test_bid_creation_and_closed_job(self):
         job = self.make_job()
-        payload = {"job": job.pk, "estimated_days": 2, "proposed_amount": 40, "cover_letter": "Offer"}
+        payload = {"job": job.public_id, "estimated_days": 2, "proposed_amount": 40, "cover_letter": "Offer"}
         self.assertEqual(self.api.post("/api/bids/", payload).status_code, 403)
         self.api.force_authenticate(self.first)
         self.assertEqual(self.api.post("/api/bids/", payload).status_code, 201)
         self.assertEqual(self.api.post("/api/bids/", payload).status_code, 400)
         self.api.force_authenticate(self.owner)
-        self.assertEqual(self.api.patch(f"/api/jobs/{job.pk}/update_status/", {"status": "CANCELLED"}).status_code, 200)
+        self.assertEqual(self.api.patch(f"/api/jobs/{job.public_id}/update_status/", {"status": "CANCELLED"}).status_code, 200)
         self.api.force_authenticate(self.second)
         self.assertEqual(self.api.post("/api/bids/", payload).status_code, 400)
 
     def test_hired_records_survive_delete_requests(self):
         self.assertEqual(self.hire().status_code, 200)
-        self.assertEqual(self.api.delete(f"/api/jobs/{self.job.pk}/").status_code, 409)
+        self.assertEqual(self.api.delete(f"/api/jobs/{self.job.public_id}/").status_code, 409)
         self.api.force_authenticate(self.first)
-        self.assertEqual(self.api.delete(f"/api/bids/{self.bid.pk}/").status_code, 409)
+        self.assertEqual(self.api.delete(f"/api/bids/{self.bid.public_id}/").status_code, 409)
         self.assert_hired(self.bid)
 
     def test_non_pending_hire(self):
@@ -131,43 +137,40 @@ class MarketplaceTests(MarketplaceFixtures, TestCase):
         self.assertFalse(Contract.objects.exists())
         self.assertFalse(callbacks)
 
-    def assert_transition(self, action, state, actor):
+    def test_manual_completion_requires_milestone_approval(self):
         self.assertEqual(self.hire().status_code, 200)
         contract = Contract.objects.get()
-        self.api.force_authenticate(actor)
-        url = f"/api/contracts/{contract.pk}/{action}/"
-        self.assertEqual(self.api.patch(url).status_code, 200)
-        self.assertEqual(self.api.patch(url).status_code, 409)
-        contract.refresh_from_db()
-        self.assertEqual(contract.status, state)
-        self.assertEqual(contract.job.status, state)
+        for actor in (self.first, self.owner):
+            self.api.force_authenticate(actor)
+            self.assertEqual(self.api.patch(f"/api/contracts/{contract.public_id}/complete/").status_code, 409)
+        self.assert_hired(self.bid)
 
-    def test_freelancer_can_complete(self):
-        self.assert_transition("complete", Job.Status.COMPLETED, self.first)
-
-    def test_owner_can_cancel(self):
-        self.assert_transition("cancel", Job.Status.CANCELLED, self.owner)
+    def test_owner_cannot_cancel_an_active_contract_directly(self):
+        self.assertEqual(self.hire().status_code, 200)
+        contract = Contract.objects.get()
+        self.assertEqual(self.api.patch(f"/api/contracts/{contract.public_id}/cancel/").status_code, 409)
+        self.assert_hired(self.bid)
 
     def test_job_status_route_and_permissions(self):
-        url = f"/api/jobs/{self.job.pk}/update_status/"
+        url = f"/api/jobs/{self.job.public_id}/update_status/"
         self.assertEqual(self.api.patch(url, {"status": "COMPLETED"}).status_code, 409)
         self.assertEqual(self.hire().status_code, 200)
         self.api.force_authenticate(self.second)
-        self.assertEqual(self.api.patch(f"/api/contracts/{Contract.objects.get().pk}/cancel/").status_code, 404)
+        self.assertEqual(self.api.patch(f"/api/contracts/{Contract.objects.get().public_id}/cancel/").status_code, 404)
         self.api.force_authenticate(self.owner)
-        self.assertEqual(self.api.patch(url, {"status": "COMPLETED"}).status_code, 200)
+        self.assertEqual(self.api.patch(url, {"status": "COMPLETED"}).status_code, 409)
         contract = Contract.objects.get()
-        self.assertEqual(contract.job.status, "COMPLETED")
-        self.assertEqual(contract.status, "COMPLETED")
+        self.assertEqual(contract.job.status, "IN_PROGRESS")
+        self.assertEqual(contract.status, "ACTIVE")
         self.assertEqual(self.api.patch(url, {"status": "OPEN"}).status_code, 400)
 
     def test_bid_edit_withdraw_and_budget(self):
-        job_url = f"/api/jobs/{self.job.pk}/"
+        job_url = f"/api/jobs/{self.job.public_id}/"
         self.assertEqual(self.api.patch(job_url, {"budget_max": 0}).status_code, 400)
         self.assertEqual(self.api.patch(job_url, {"budget_min": 0, "budget_max": 0}).status_code, 200)
-        bid_url = f"/api/bids/{self.bid.pk}/"
+        bid_url = f"/api/bids/{self.bid.public_id}/"
         self.api.force_authenticate(self.first)
-        self.assertEqual(self.api.patch(bid_url, {"job": self.make_job().pk}).status_code, 400)
+        self.assertEqual(self.api.patch(bid_url, {"job": self.make_job().public_id}).status_code, 400)
         self.bid.refresh_from_db()
         self.assertEqual(self.bid.job_id, self.job.pk)
         self.assertEqual(self.api.patch(bid_url, {"estimated_days": 3}).status_code, 200)
@@ -193,7 +196,7 @@ class ConcurrentHiringTests(MarketplaceFixtures, TransactionTestCase):
                     cursor.execute("SELECT pg_backend_pid()")
                     pid = cursor.fetchone()[0]
                 with connection.execute_wrapper(synchronize):
-                    response = api.post(f"/api/bids/{bid.pk}/accept/")
+                    response = api.post(f"/api/bids/{bid.public_id}/accept/")
                 return response.status_code, pid
             finally:
                 connections.close_all()

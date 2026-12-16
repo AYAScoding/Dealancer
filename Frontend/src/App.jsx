@@ -18,11 +18,15 @@ import Register from "./pages/Register";
 import VerifyEmail from "./pages/VerifyEmail";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import ProposalWorkspace from "./pages/ProposalWorkspace";
+import ProposalCreation from "./pages/ProposalCreation";
+import ContractWorkspace from "./pages/ContractWorkspace";
 import ClientDashboard from "./pages/ClientDashboard";
 import FreelancerDashboard from "./pages/FreelancerDashboard";
 import JobMarketplace from "./pages/JobMarketplace";
 import JobDetail from "./pages/JobDetail";
 import JobForm from "./pages/JobForm";
+import TwoFactorSecurity from "./components/TwoFactorSecurity";
 import Profile from "./pages/Profile";
 import WorkspaceSection from "./pages/WorkspaceSection";
 
@@ -56,6 +60,7 @@ function App() {
           {/* Client Only Routes */}
           <Route element={<AppShell />}>
             <Route element={<ProtectedRoute allowedRoles={["CLIENT"]} />}>
+              <Route path="/client/settings" element={<><h1>Account settings</h1><TwoFactorSecurity /></>} />
               <Route path="/client/dashboard" element={<ClientDashboard />} />
               <Route
                 path="/client/jobs/new"
@@ -69,11 +74,13 @@ function App() {
 
             {/* Freelancer Only Routes */}
             <Route element={<ProtectedRoute allowedRoles={["FREELANCER"]} />}>
+              <Route path="/freelancer/settings" element={<><h1>Account settings</h1><TwoFactorSecurity /></>} />
               <Route
                 path="/freelancer/dashboard"
                 element={<FreelancerDashboard />}
               />
               <Route path="/jobs" element={<JobMarketplace />} />
+              <Route path="/jobs/:id/proposal/new" element={<ProposalCreation />} />
             </Route>
 
             {/* Shared Protected Routes */}
@@ -95,6 +102,8 @@ function App() {
                   </div>
                 }
               />
+              <Route path="/proposals/:id" element={<ProposalWorkspace/>}/>
+              <Route path="/contracts/:id" element={<ContractWorkspace />} />
               <Route path="/jobs/:id" element={<JobDetail />} />
             </Route>
           </Route>

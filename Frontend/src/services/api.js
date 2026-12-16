@@ -1,8 +1,9 @@
 import axios from "axios";
 
 // Default configuration for the axios instance
+const apiBase = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
 const api = axios.create({
-  baseURL: "http://127.0.0.1:8000/api",
+  baseURL: apiBase,
   headers: {
     "Content-Type": "application/json",
   },
@@ -45,7 +46,7 @@ api.interceptors.response.use(
       if (refreshToken) {
         try {
           const response = await axios.post(
-            "http://127.0.0.1:8000/api/auth/token/refresh/",
+            `${apiBase}/auth/token/refresh/`,
             {
               refresh: refreshToken,
             },
@@ -60,9 +61,9 @@ api.interceptors.response.use(
           // Update the failed request and retry it
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           return api(originalRequest);
-        } catch (refreshError) {
+        } catch {
           // Refresh token expired or is invalid
-          console.error("Refresh token failed", refreshError);
+          console.error("Refresh token failed.");
           localStorage.removeItem("accessToken");
           localStorage.removeItem("refreshToken");
           window.dispatchEvent(new Event("auth-expired")); // Custom event for AuthContext to pick up

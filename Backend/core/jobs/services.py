@@ -1,8 +1,11 @@
 from django.db import transaction
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
-from .models import Bid, Contract, Job
+from contracts.services import InvalidMilestonePlan, create_execution_milestones
+
+from .models import Bid, Contract, Job, NegotiationRequest
 from .tasks import send_hiring_emails
 
 
@@ -16,8 +19,15 @@ def lock_job(job_id):
     return get_object_or_404(Job.objects.select_for_update(), pk=job_id)
 
 
+def close_negotiations(queryset):
+    """Caller holds the job lock. Resolved outcomes remain historical evidence."""
+    queryset.filter(state__in=NegotiationRequest.unresolved).update(
+        state=NegotiationRequest.State.CLOSED, resolved_at=timezone.now()
+    )
+
+
 @transaction.atomic
-def accept_bid(actor, job_id, bid_id):
+def accept_bid(actor, job_id, bid_id, version_id=None, negotiation_id=None):
     job = lock_job(job_id)
     if actor.role != "CLIENT" or actor.pk != job.client_id:
         raise PermissionDenied("Only the job owner can hire.")
@@ -27,13 +37,35 @@ def accept_bid(actor, job_id, bid_id):
     if job.bids.filter(status=Bid.Status.ACCEPTED).exists() or Contract.objects.filter(job=job).exists():
         raise MarketplaceConflict("This job already has a hire.")
 
+    version = bid.current_version
+    if version is None or version.bid_id != bid.pk:
+        raise MarketplaceConflict("This bid has no valid current proposal.")
+    if (version_id is None and version.number != 1) or (version_id is not None and str(version_id) != str(version.public_id)):
+        raise MarketplaceConflict("Review the current proposal and hire its explicit proposal_version_id.")
+
+    latest = bid.negotiations.order_by("-pk").first()
+    if latest:
+        eligible_id = latest.response_version_id or latest.target_version_id
+        if (latest.state != NegotiationRequest.State.AGREED or latest.response not in ("ACCEPT", "COUNTER")
+                or (latest.response == "COUNTER") != bool(latest.response_version_id)
+                or str(latest.public_id) != str(negotiation_id)
+                or eligible_id != version.pk or str(version.public_id) != str(version_id)):
+            raise MarketplaceConflict("Hire requires the latest agreed negotiation and its exact proposal version.")
+    elif negotiation_id is not None:
+        raise MarketplaceConflict("This bid has no matching negotiation.")
+
+    close_negotiations(NegotiationRequest.objects.filter(bid__job=job).exclude(bid=bid))
     job.status = Job.Status.IN_PROGRESS
     job.save(update_fields=["status", "updated_at"])
     bid.status = Bid.Status.ACCEPTED
     bid.save(update_fields=["status", "updated_at"])
     job.bids.filter(status=Bid.Status.PENDING).update(status=Bid.Status.REJECTED)
-    Contract.objects.create(job=job, client_id=job.client_id, freelancer_id=bid.freelancer_id,
-                            accepted_bid=bid, amount=bid.proposed_amount)
+    contract = Contract.objects.create(job=job, client_id=job.client_id, freelancer_id=bid.freelancer_id,
+                                       accepted_bid=bid, hired_version=version, amount=version.proposed_amount)
+    try:
+        create_execution_milestones(contract)
+    except InvalidMilestonePlan as error:
+        raise MarketplaceConflict(str(error)) from error
     transaction.on_commit(lambda: send_hiring_emails.delay(job.pk, bid.pk), robust=True)
     bid.job = job
     return bid
@@ -59,10 +91,11 @@ def transition_job(actor, job_id, target, *, contract_id=None):
     else:
         if job.status != Job.Status.IN_PROGRESS or contract.status != Contract.Status.ACTIVE:
             raise MarketplaceConflict("This transition requires an active contract and an in-progress job.")
-        contract.status = target
-        contract.save(update_fields=["status", "updated_at"])
-        contract.job = job
+        if target == Job.Status.COMPLETED:
+            raise MarketplaceConflict("The contract completes when the client approves every milestone.")
+        raise MarketplaceConflict("Cancellation requires a request and the other participant's approval.")
 
+    close_negotiations(NegotiationRequest.objects.filter(bid__job=job))
     job.status = target
     job.save(update_fields=["status", "updated_at"])
     return job, contract

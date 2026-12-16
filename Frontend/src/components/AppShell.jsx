@@ -1,13 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  Bell,
+  Layers, FileText, UserRound, Settings,
   Home,
   ChevronRight,
-  ChevronDown,
-  TrendingUp,
-  DollarSign,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   BriefcaseBusiness,
@@ -20,14 +16,12 @@ import { AuthContext } from "../context/AuthContext";
 import Brand from "./Brand";
 import RouteContent from "./RouteContent";
 import ThemeSelector from "./ThemeSelector";
-import { Disclosure } from "./ui";
 import api from "../services/api";
 
 export default function AppShell() {
   const { user, logout } = useContext(AuthContext);
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
-  const [expanded, setExpanded] = useState({});
   const [photo, setPhoto] = useState("");
   useEffect(() => {
     if (!user) return;
@@ -95,43 +89,18 @@ export default function AppShell() {
   const client = user?.role === "CLIENT";
   const home = client ? "/client/dashboard" : "/freelancer/dashboard";
   const links = [
-    { to: home, label: "Home", icon: Home },
-    { to: "/search", label: "Search", icon: Search },
-    { to: "/notifications", label: "Notifications", icon: Bell },
-  ];
-  const groups = [
-    {
-      label: "Opportunities",
-      icon: TrendingUp,
-      items: client
-        ? [
-            { to: "/client/jobs/new", label: "Post a job" },
-            { to: `${home}?tab=work`, label: "My job posts" },
-          ]
-        : [
-            { to: "/jobs", label: "Find work" },
-            { to: `${home}?tab=work`, label: "My proposals" },
-          ],
-    },
-    {
-      label: "Contracts",
-      icon: BriefcaseBusiness,
-      items: [{ to: `${home}?tab=contracts`, label: "My contracts" }],
-    },
-    {
-      label: "Finances",
-      icon: DollarSign,
-      items: [
-        {
-          to: "/finances",
-          label: client ? "Billing & payments" : "Earnings & payments",
-        },
-      ],
-    },
+    { to: home, label: "Overview", icon: Home },
+    client ? { to: home + "?tab=work", label: "My jobs", icon: BriefcaseBusiness }
+      : { to: "/jobs", label: "Explore jobs", icon: Search },
+    { to: home + "?tab=proposals", label: client ? "Proposals" : "My proposals", icon: Layers },
+    { to: home + "?tab=contracts", label: "Contracts", icon: FileText },
+    { to: "/profile", label: "Profile", icon: UserRound },
+    { to: client ? "/client/settings" : "/freelancer/settings", label: "Settings", icon: Settings },
   ];
   const currentPath = `${location.pathname}${location.search}`;
-  const activeSection = [...links, ...groups.flatMap((group) => group.items)].find(
-    ({ to }) => to === currentPath || (to === location.pathname && to !== home),
+  const proposalPage = location.pathname.startsWith("/proposals/") || location.pathname.endsWith("/proposal/new");
+  const activeSection = links.find(
+    ({ to }) => (proposalPage && to === home + "?tab=proposals") || (location.pathname.startsWith("/contracts/") && to === home + "?tab=contracts") || to === currentPath || (to === location.pathname && to !== home),
   );
   const pageName = activeSection?.label || (
     location.pathname.startsWith("/jobs/") ? "Job details" :
@@ -156,7 +125,7 @@ export default function AppShell() {
     );
   }
   return (
-    <div className={`workspace ${collapsed ? "nav-collapsed" : ""}`}>
+    <div className={`workspace client-shell ${collapsed ? "nav-collapsed" : ""}`}>
       {open && (
         <button
           className="nav-scrim"
@@ -225,45 +194,6 @@ export default function AppShell() {
         </Link>
         <nav aria-label="Workspace">
           {links.map(({ to, label, icon }) => navLink(to, label, icon))}
-          <div className="nav-work-groups">
-            {groups.map(({ label, icon: Icon, items }) => {
-              const active = items.some((item) => item === activeSection) ||
-                (label === "Opportunities" && location.pathname.startsWith("/jobs/"));
-              const isExpanded = expanded[label] ?? active;
-              return (
-                <div key={label}>
-                  <button
-                    className={`nav-link nav-group ${active ? "active" : ""}`}
-                    title={label}
-                    aria-label={label}
-                    aria-expanded={isExpanded && !collapsed}
-                    aria-controls={`nav-${label}`}
-                    onClick={() => {
-                      setCollapsed(false);
-                      setExpanded((previous) => ({
-                        ...previous,
-                        [label]: collapsed || !isExpanded,
-                      }));
-                    }}
-                  >
-                    <Icon size={21} />
-                    <span className="nav-text">{label}</span>
-                    {isExpanded ? (
-                      <ChevronDown size={17} className="nav-text" />
-                    ) : (
-                      <ChevronRight size={17} className="nav-text" />
-                    )}
-                  </button>
-                  <Disclosure id={`nav-${label}`} open={isExpanded} className="nav-disclosure">
-                    <div className="nav-submenu">
-                      {items.map(({ to, label }) => navLink(to, label))}
-                    </div>
-                  </Disclosure>
-                </div>
-              );
-            })}
-            {navLink("/messages", "Messages", MessageSquare)}
-          </div>
         </nav>
         <div className="nav-footer">
           <button

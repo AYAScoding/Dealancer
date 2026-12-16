@@ -1,3 +1,6 @@
+import uuid
+
+from django.contrib.postgres.functions import RandomUUID
 from django.db import models
 from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
@@ -19,7 +22,14 @@ class Category(models.Model):
         return self.name
 
 
-class Job(models.Model):
+class PublicResource(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, db_default=RandomUUID(), unique=True, editable=False)
+
+    class Meta:
+        abstract = True
+
+
+class Job(PublicResource):
     class Status(models.TextChoices):
         OPEN = "OPEN", "Open"
         IN_PROGRESS = "IN_PROGRESS", "In Progress"
@@ -77,7 +87,7 @@ class Job(models.Model):
         return self.title
 
 
-class Bid(models.Model):
+class Bid(PublicResource):
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
         ACCEPTED = "ACCEPTED", "Accepted"
@@ -91,7 +101,11 @@ class Bid(models.Model):
         related_name="submitted_bids",
     )
 
-    # Proposal content
+    current_version = models.ForeignKey(
+        "ProposalVersion", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    # Compatibility mirrors for legacy columns. Published terms live on ProposalVersion.
     cover_letter = models.TextField()
     proposed_amount = models.DecimalField(
         max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
@@ -112,11 +126,49 @@ class Bid(models.Model):
         unique_together = [("job", "freelancer")]
         ordering = ["-created_at"]
 
+    @property
+    def milestones(self):
+        return self.current_version.milestones
+
     def __str__(self):
         return f"Bid by {self.freelancer} on {self.job}"
 
 
-class Contract(models.Model):
+class ProposalVersion(PublicResource):
+    bid = models.ForeignKey(Bid, on_delete=models.PROTECT, related_name="versions")
+    number = models.PositiveIntegerField()
+    imported = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    budget_type = models.CharField(max_length=10, choices=Job.BudgetType.choices)
+    cover_letter = models.TextField()
+    proposed_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    estimated_days = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["bid", "number"], name="proposal_version_per_bid"),
+            models.CheckConstraint(condition=models.Q(number__gte=1, estimated_days__gte=1, proposed_amount__gte=0),
+                                   name="valid_proposal_terms"),
+        ]
+
+
+class ProposedMilestone(PublicResource):
+    version = models.ForeignKey(ProposalVersion, on_delete=models.PROTECT, related_name="milestones")
+    position = models.PositiveIntegerField()
+    scope = models.TextField()
+    due_day = models.PositiveIntegerField()
+    amount = models.DecimalField(max_digits=10, decimal_places=2, null=True)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(fields=["version", "position"], name="milestone_position_per_version"),
+            models.CheckConstraint(condition=models.Q(position__gte=1, due_day__gte=1, amount__gte=0),
+                                   name="valid_milestone_terms"),
+        ]
+
+
+class Contract(PublicResource):
     class Status(models.TextChoices):
         ACTIVE = "ACTIVE", "Active"
         COMPLETED = "COMPLETED", "Completed"
@@ -133,6 +185,7 @@ class Contract(models.Model):
         related_name="freelancer_contracts",
     )
     job = models.OneToOneField(Job, on_delete=models.CASCADE, related_name="contract")
+    hired_version = models.ForeignKey(ProposalVersion, on_delete=models.PROTECT, related_name="contracts")
     accepted_bid = models.OneToOneField(Bid, on_delete=models.PROTECT, related_name="contract")
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
@@ -144,3 +197,40 @@ class Contract(models.Model):
 
     def __str__(self):
         return f"Contract for {self.job}"
+
+class NegotiationRequest(PublicResource):
+    class State(models.TextChoices):
+        AWAITING_FREELANCER = "AWAITING_FREELANCER"
+        AWAITING_CLIENT = "AWAITING_CLIENT"
+        AGREED = "AGREED"
+        DECLINED = "DECLINED"
+        SUPERSEDED = "SUPERSEDED"
+        CLOSED = "CLOSED"
+
+    class Response(models.TextChoices):
+        ACCEPT = "ACCEPT"
+        COUNTER = "COUNTER"
+        DECLINE = "DECLINE"
+
+    unresolved = (State.AWAITING_FREELANCER, State.AWAITING_CLIENT)
+    bid = models.ForeignKey(Bid, on_delete=models.PROTECT, related_name="negotiations")
+    target_version = models.ForeignKey(ProposalVersion, on_delete=models.PROTECT, related_name="+")
+    client_comment = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=20, choices=State, default=State.AWAITING_FREELANCER)
+    response = models.CharField(max_length=8, choices=Response, blank=True)
+    response_comment = models.TextField(blank=True)
+    response_version = models.ForeignKey(ProposalVersion, null=True, on_delete=models.PROTECT, related_name="+")
+    responded_at = models.DateTimeField(null=True)
+    resolved_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["bid"], condition=models.Q(state__in=["AWAITING_FREELANCER", "AWAITING_CLIENT"]),
+                                    name="one_unresolved_negotiation_per_bid"),
+            models.CheckConstraint(
+                condition=(models.Q(state__in=["AWAITING_FREELANCER", "AWAITING_CLIENT"], resolved_at__isnull=True)
+                           | models.Q(state__in=["AGREED", "DECLINED", "SUPERSEDED", "CLOSED"], resolved_at__isnull=False)),
+                name="negotiation_resolution_matches_state",
+            ),
+        ]

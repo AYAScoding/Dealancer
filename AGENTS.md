@@ -6,10 +6,10 @@ Dealancer is a local-first, two-sided freelancing marketplace and a senior softw
 
 - Inspect `git status` first. Preserve user changes; do not reset, clean, regenerate, or reformat unrelated files. Read only the files and dependencies relevant to the request.
 - Respect scope. Analysis/documentation requests do not authorize app edits, installs, migrations, database changes, deployment, external services, publishing data, or real email. Do not reintroduce Render configuration without an explicit request.
-- Current source and committed migrations are authoritative; root and Frontend READMEs include outdated setup/roadmap claims.
+- Use current source and committed migrations to establish actual behavior. Approved business and security requirements define intended behavior. Report conflicts for approval before changing either the requirement or its enforcement.
 - Prefer small, reviewable workflow changes. Avoid unrelated improvements. Explain consequential business-rule tradeoffs; get approval before major architecture changes or significant dependencies.
 - Follow KISS, YAGNI and pragmatic engineering: choose the simplest reliable solution, design for realistic project scale, and avoid speculative patterns, layers, infrastructure, caching, queues or dependencies. Maintain security and data correctness; prioritize complete features over repeated polish. Optional enhancements need an explicit request. Stop when requirements are met and reasonably verified.
-- Update documentation for meaningful architecture, security or business-rule changes; do not duplicate existing guidance.
+- For each implementation phase, update [project status](PROJECT_STATUS.md) and the affected documentation. Keep the checkpoint concise and link to detailed rules and verification records.
 - For project knowledge, consult only the supplementary document directly relevant to the task. Do not load all docs by default:
   - [Architecture](docs/ARCHITECTURE.md) for system structure and boundaries.
   - [Security](docs/SECURITY.md) for auth, permissions, secrets, uploads, or security-sensitive changes.
@@ -35,6 +35,7 @@ Dealancer is a local-first, two-sided freelancing marketplace and a senior softw
 - Derive ownership from `request.user`; enforce permissions in backend views and list querysets. Treat roles, ownership, statuses, accepted bids, amounts, ratings, and other privileged values as server-controlled. Use `Decimal` for money. Keep hiring, contract transitions, and linked database writes atomic and safe under concurrency.
 - Preserve API serializer contracts, URL/deep-link behavior, accessibility, responsive layouts, and light/dark theme conventions. Do not present placeholders, contract value, or mocked UI flows as working payments or backend enforcement.
 - Add additive migrations; preserve history and data. Avoid N+1 queries and unbounded collections; coordinate pagination changes with frontend consumers.
+- Give each new sensitive resource an immutable UUID v4 for public use. Scope lists, detail lookups and actions to the caller, verify nested relationships, and test access with another participant's valid UUID. This applies to contract milestones, submissions, attachments, disputes and payments. See [Security](docs/SECURITY.md).
 - Build professional, intuitive, consistent interfaces with clear hierarchy, typography, spacing, accessibility and interaction feedback for both client and freelancer journeys. Reuse existing components and conventions; avoid unnecessary redesign, decoration and excessive visual checks.
 
 ## Mentorship and post-task report

@@ -1,6 +1,8 @@
 # --- Backend (Django) ---
 __pycache__/
-*.py[cod]
+*.pyc
+*.pyo
+*.pyd
 *$py.class
 Backend/env/
 Backend/core/db.sqlite3
@@ -72,3 +74,4 @@ thumbs.db
 desktop.ini
 
 .env
+/Backend/core/private_deliveries/
