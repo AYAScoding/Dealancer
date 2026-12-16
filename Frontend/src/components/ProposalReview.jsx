@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../services/api";
-import { apiError, proposalPrice as price } from "../services/collections";
+import { apiError, getCollection, proposalPrice as price } from "../services/collections";
 import { Alert, Badge, Button, LoadingState } from "./ui";
 import ProposalEditor from "./ProposalEditor";
 
@@ -8,6 +8,15 @@ const states = {
   AWAITING_FREELANCER: "Awaiting freelancer", AWAITING_CLIENT: "Awaiting client",
   AGREED: "Terms agreed", DECLINED: "Declined", SUPERSEDED: "Further changes requested", CLOSED: "Closed",
 };
+function withinHireDeadline(operation, lifetime) {
+  const signal = AbortSignal.any([lifetime, AbortSignal.timeout(15_000)]);
+  // The shared auth refresh can outlive the original request's signal.
+  const aborted = new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+  return Promise.race([operation(signal), aborted]);
+}
 function Terms({ snapshot, hourly, previous }) {
   return <div className="proposal-terms">
     <strong className={previous && Number(previous.proposed_amount) !== Number(snapshot.proposed_amount) ? "term-change" : undefined}>{price(snapshot.proposed_amount)}{hourly && " / hour"}</strong>
@@ -48,6 +57,10 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [hiring, setHiring] = useState(false);
+  const [hireCheck, setHireCheck] = useState(null);
+  const hireRequest = useRef(null);
+  useEffect(() => () => hireRequest.current?.abort(), []);
   useEffect(() => {
     const controller = new AbortController();
     api.get(base + "negotiations/", { signal: controller.signal })
@@ -63,10 +76,59 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
   const eligible = !latest || (latest.state === "AGREED" &&
     (latest.response_version || latest.target_version).id === bid.proposal_version_id);
   const version = { proposal_version_id: bid.proposal_version_id };
-  async function reload() {
-    const [fresh, { data }] = await Promise.all([refreshJob(), api.get(base + "negotiations/")]);
+  async function reload(signal) {
+    const [fresh, { data }] = await Promise.all([refreshJob(signal), api.get(base + "negotiations/", { signal })]);
     setHistory(data);
     return fresh.bids.find(item => item.id === bid.id);
+  }
+  async function hire(check = null) {
+    if (busy || hireRequest.current) return;
+    const request = new AbortController();
+    hireRequest.current = request;
+    setHiring(true); setBusy(true); setError(""); setNotice("");
+    const expectedVersion = check?.expectedVersion ?? version.proposal_version_id;
+    let confirmed = check?.confirmed || false;
+    let failure = check?.failure;
+    try {
+      if (!check) {
+        try {
+          const { data } = await withinHireDeadline(signal => api.post(base + "accept/",
+            { ...version, negotiation_id: latest?.id }, { signal }), request.signal);
+          confirmed = data?.id === bid.id && data.status === "ACCEPTED" &&
+            data.proposal_version_id === expectedVersion;
+        } catch (err) {
+          failure = err;
+        }
+      }
+
+      if (request.signal.aborted) return;
+      if (!confirmed) {
+        const fresh = await withinHireDeadline(reload, request.signal);
+        confirmed = fresh?.status === "ACCEPTED" && fresh.proposal_version_id === expectedVersion;
+        if (!confirmed) {
+          setHireCheck(null);
+          setError(failure?.response?.status === 409
+            ? "The proposal or negotiation has changed. Review the refreshed terms before continuing."
+            : apiError(failure || {}, "Hiring could not be confirmed. Review the refreshed proposal before continuing."));
+          return;
+        }
+      }
+      const contracts = await withinHireDeadline(signal => getCollection("/contracts/", signal), request.signal);
+      const contract = contracts.find(item => item.job === job.id && item.accepted_bid === bid.id &&
+        item.hired_version === expectedVersion &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item.id));
+      if (!contract) throw new Error("Hired contract unavailable");
+      onHired(contract.id);
+    } catch {
+      if (request.signal.aborted) return;
+      setHireCheck({ confirmed, failure, expectedVersion });
+      setError(confirmed
+        ? "Freelancer hired. The contract could not be opened yet. Check hiring status to find it."
+        : "Hiring could not be confirmed. Check hiring status before trying again.");
+    } finally {
+      hireRequest.current = null;
+      setHiring(false); setBusy(false);
+    }
   }
   async function act(path, payload, confirmation, method = "post") {
     setBusy(true); setError(""); setNotice("");
@@ -75,19 +137,15 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
       await api[method](base + path, { ...version, ...payload });
       committed = true;
       await reload();
-      if (path === "accept/") { onHired(); return; }
       setEdit(""); setComment(""); setNotice(confirmation);
     } catch (err) {
       const conflict = err.response?.status === 409;
-      if (conflict || path === "accept/" || committed) {
+      if (conflict || committed) {
         setEdit(""); setComment("");
         try {
-          const fresh = await reload();
-          if (path === "accept/" && fresh?.status === "ACCEPTED" && fresh.proposal_version_id === bid.proposal_version_id) {
-            onHired(); return;
-          }
+          await reload();
           setError(conflict ? "The proposal or negotiation has changed. Review the refreshed terms before continuing." :
-            committed ? "The action was saved. The latest terms are shown below." : apiError(err, "Hiring could not be confirmed."));
+            "The action was saved. The latest terms are shown below.");
         } catch {
           setHistory(null);
           setError("Could not confirm the latest proposal. Reload before taking another action.");
@@ -120,6 +178,8 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
   return <div className="proposal-review">
     {!historyTab && <><h2>Current proposal</h2><p className="cw-copy">{bid.cover_letter}</p></>}
     {error && <Alert>{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
+    {hiring && <p role="status">{hireCheck ? "Checking hiring status…" : "Hiring freelancer…"}</p>}
+    {hireCheck && <Button variant="secondary" disabled={busy} onClick={() => hire(hireCheck)}>Check hiring status</Button>}
     {!history && (error ? <Button variant="secondary" onClick={() => { setError(""); setRetry(n => n + 1); }}>Reload proposal</Button> : <LoadingState label="Loading negotiation history" />)}
     {history && <>
       <section><header className="proposal-summary"><h3>{historyTab ? "Negotiation history" : "Negotiation context"}</h3><Button variant="ghost" disabled={busy || !!edit} onClick={refresh}>Refresh status</Button></header>
@@ -129,7 +189,7 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
           number={historyTab ? history.count - rounds.length + index + 1 : history.count} latest={round.id === latest?.id} />)}
       </section>
       {open && latest?.state === "AGREED" && !eligible && <p className="muted">The proposal has been revised since this agreement. Start a new round to agree to the current terms.</p>}
-      {open && !historyTab && <fieldset className="negotiation-actions" disabled={busy}>
+      {open && !historyTab && !hireCheck && <fieldset className="negotiation-actions" disabled={busy}>
         {edit ? <ProposalEditor initial={bid} hourly={hourly} busy={busy} label={edit === "counter" ? "Send counteroffer" : "Save revision"}
           onCancel={() => setEdit("")} onSave={terms => edit === "counter"
             ? act(roundPath + "respond/", { decision: "COUNTER", terms, comment }, "Counteroffer sent for client review.")
@@ -155,7 +215,7 @@ export default function ProposalReview({ bid, job, owner, busy, setBusy, refresh
           {!owner && !waiting && <Button variant="secondary" onClick={() => setEdit("revision")}>Revise proposal</Button>}
           {owner && eligible && <div className="final-hire"><h3>Final hiring</h3>
             <p>Hiring at {price(bid.proposed_amount)}{hourly && " per hour"} creates a contract and closes competing bids.</p>
-            <Button onClick={() => act("accept/", { negotiation_id: latest?.id }, "")}>Confirm &amp; hire freelancer</Button></div>}
+            <Button onClick={() => hire()}>{hiring ? "Hiring freelancer…" : "Confirm & hire freelancer"}</Button></div>}
           {waiting && ((owner && latest.state === "AWAITING_FREELANCER") || (!owner && latest.state === "AWAITING_CLIENT")) &&
             <Badge>Waiting for {owner ? "freelancer" : "client"} response</Badge>}
         </>}

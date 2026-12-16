@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Coins, Handshake, Shield, ShieldAlert, FileText, History, Layers } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import { Alert, LoadingState, StatusBadge } from "../components/ui";
@@ -55,6 +55,8 @@ function Agreement({contract, plan, fixed}) {
 }
 
 function Workspace({id, user}) {
+  const {state} = useLocation();
+  const hired = state?.hired && <Alert variant="success">Freelancer hired. Your contract is ready in your workspace.</Alert>;
   const [params] = useSearchParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -81,7 +83,7 @@ function Workspace({id, user}) {
   }, [root, attempt]);
   const client = user.role === "CLIENT";
   const back = <Link className="cw-back" to={`/${client ? "client" : "freelancer"}/dashboard?tab=contracts`}><ArrowLeft size={17}/> Back to contracts</Link>;
-  if (!data) return <main className="cw client-overview">{back}{error ? <Alert>{error} <button onClick={()=>{setError("");retry(attempt+1);}}>Retry</button></Alert> : <LoadingState/>}</main>;
+  if (!data) return <main className="cw client-overview">{back}{hired}{error ? <Alert>{error} <button onClick={()=>{setError("");retry(attempt+1);}}>Retry</button></Alert> : <LoadingState/>}</main>;
   const {contract, milestones, total, dispute, pending} = data;
   const plan = [...(contract.milestones || [])].sort((a,b)=>a.position-b.position);
   // Fixed allocations are mandatory (including zero). Hourly allocations are null.
@@ -99,8 +101,9 @@ function Workspace({id, user}) {
     return <Navigate replace to={root+"?"+canonical}/>;
   }
   return <main className="cw client-overview">{back}
+    {hired}
     <header className="cw-heading"><div><h1>{contract.job_title}</h1>
-      <p>{client ? "Freelancer: " + contract.freelancer : "Client: " + contract.client} · {fixed ? "Fixed-price contract" : hourly ? "Hourly contract" : "Pricing model unavailable"} · {price(contract.amount)}{fixed ? " total" : hourly ? " per hour" : ""} · {contract.estimated_days != null ? contract.estimated_days+" days" : "Duration unavailable"}</p></div>
+      <p>{client ? "Freelancer: " + contract.freelancer : "Client: " + contract.client} · {fixed ? "Fixed-price contract" : hourly ? "Hourly contract" : "Pricing model unavailable"} · {price(contract.amount)}{fixed ? " total" : hourly ? " per hour" : ""} · {contract.estimated_days != null ? contract.estimated_days + (Number(contract.estimated_days) === 1 ? " day" : " days") : "Duration unavailable"}</p></div>
       <StatusBadge status={contract.status}/></header>
     {notice && <p role="status">{notice} {contract.status==="COMPLETED" && "The contract and job are complete."}</p>}
     <div className="cw-progress"><strong>Contract progress</strong>{milestones.length===total && total>0 ? <>

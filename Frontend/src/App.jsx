@@ -19,6 +19,7 @@ import VerifyEmail from "./pages/VerifyEmail";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import ProposalWorkspace from "./pages/ProposalWorkspace";
+import ProposalCreation from "./pages/ProposalCreation";
 import ContractWorkspace from "./pages/ContractWorkspace";
 import ClientDashboard from "./pages/ClientDashboard";
 import FreelancerDashboard from "./pages/FreelancerDashboard";
@@ -79,6 +80,7 @@ function App() {
                 element={<FreelancerDashboard />}
               />
               <Route path="/jobs" element={<JobMarketplace />} />
+              <Route path="/jobs/:id/proposal/new" element={<ProposalCreation />} />
             </Route>
 
             {/* Shared Protected Routes */}

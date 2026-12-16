@@ -55,3 +55,21 @@ Proposal workspace verification: 26 mocked browser regressions passed, including
 Phase 2.5D is accepted for local use as of 15 December 2026. All 38 mocked Playwright regressions and all 99 backend tests on disposable PostgreSQL passed. The production build, ESLint on the changed Playwright spec, and Git whitespace checks passed. The build retained the existing chunk-size warning. The reviewed diff contains test and documentation changes.
 
 Acceptance reuses the recorded live participant results for mutual cancellation, dispute freeze and `RESUME`, all three other moderator rulings, and recovery from stale dispute confirmation. The five PostgreSQL races verify the persisted outcome for whichever operation acquires the lock first. The tests do not force both lock-acquisition orders for each race. Moderator operations remain API-only. [Live verification instructions](Frontend/UI-NOTES.md) · [Remaining limitations](docs/KNOWN_ISSUES.md)
+
+## Post-hiring workspace fix
+
+The proposal workspace discarded the accepted-bid response and waited for proposal and negotiation reads before showing success. Those requests had no deadline, and the success handler left the client on the proposal page. Hiring now shows a pending status, resolves the exact hired contract through the participant-scoped API and opens it with a success notice. Uncertain responses reconcile against the original bid and version. If verification fails, the client can check status without repeating the hire.
+
+Three targeted mocked Playwright tests passed, covering pending and duplicate-click behavior, exact-version contract navigation, and recovery after a committed hire returns an error and the first contract lookup fails. Changed-file ESLint, production build and Git whitespace checks passed. The existing build chunk-size warning remains. [Hiring UI behavior](Frontend/UI-NOTES.md#data-and-actions)
+
+The disposable PostgreSQL browser workflow passed and confirmed the redirect used the authorized contract UUID and pinned proposal version 4. An earlier concurrent test run timed out during proposal revision before reaching hiring. The standalone rerun passed the full workflow.
+
+## Proposal creation workspace
+
+The freelancer-only job-scoped workspace replaces the initial proposal drawer. It reuses the proposal editor, offers a default single delivery, and shows cumulative deadline and fixed-price allocation tracks for custom plans. A confirmed submission opens the returned proposal UUID with a success notice. The existing proposal and hiring flows remain available, and the contract header displays `1 day` for a one-day proposal. [Workspace behavior](Frontend/UI-NOTES.md#data-and-actions)
+
+Eight targeted mocked browser checks passed for creation navigation, exact submission redirection, fixed-price and hourly plans, shared and invalid deadlines, adding and removing milestones, hiring recovery, and singular duration. Desktop light and mobile dark captures were inspected. The disposable PostgreSQL browser workflow passed with a fixed-price plan, verified both saved allocations and deadlines and the returned proposal UUID, then negotiated and hired the pinned proposal and completed the contract. Changed-file ESLint and Git whitespace checks passed. The production build passed with the existing chunk-size warning.
+
+The Delivery milestones refinement adds animated fills, independent marker positions, contextual track feedback, and a Plan ready summary above the fields. Two focused mocked browser checks passed for fixed-price and hourly validation, including shared deadlines, partial and exceeded limits, and exact allocations. Desktop light and mobile dark captures were inspected, including an incomplete timeline and over-budget state. Changed-file ESLint and Git whitespace checks passed.
+
+The default Delivery milestones view now presents a single Divide project into milestones action below the single-delivery explanation. Cover letter guidance is attached to its input. Three focused mocked browser checks passed for the default submission payload, marker and validation behavior, and hourly submission. Desktop light and mobile dark captures were inspected. Changed-file ESLint and Git whitespace checks passed.

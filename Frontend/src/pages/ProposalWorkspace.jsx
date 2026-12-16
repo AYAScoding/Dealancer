@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Coins, Layers, History, FileText, Pencil } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import ProposalReview from "../components/ProposalReview";
@@ -20,7 +20,8 @@ function Workspace({id,user}) {
   const [error,setError] = useState("");
   const [attempt,retry] = useState(0);
   const [busy,setBusy] = useState(false);
-  const [hired,setHired] = useState(false);
+  const navigate = useNavigate();
+  const {state} = useLocation();
   const [params] = useSearchParams();
   const tab=params.get("tab");
   const owner=user.role==="CLIENT";
@@ -44,14 +45,15 @@ function Workspace({id,user}) {
   const hourly=job?.budget_type==="HOURLY";
   return <main className="cw client-overview proposal-workspace">
     <Link className="cw-back" to={`/${owner?"client":"freelancer"}/dashboard?tab=proposals`}><ArrowLeft size={17}/> Back to proposals</Link>
+    {state?.submitted && <Alert variant="success">Your proposal was submitted successfully.</Alert>}
     {error ? <Alert>{error} <button onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></Alert> : !bid ? <LoadingState/> : <>
     <header className="cw-heading"><div><h1>{job.title}</h1><p>{owner?"Proposal from "+bid.freelancer:"Client: "+job.client}</p></div><StatusBadge status={bid.status}/></header>
     <dl className="cw-facts"><div><Coins/><dt>{hourly?"Hourly rate":"Proposed amount"}</dt><dd>{proposalPrice(bid.proposed_amount)}{hourly && " / hour"}</dd></div><div><CalendarDays/><dt>Estimated duration</dt><dd>{bid.estimated_days} days</dd></div><div><Layers/><dt>Milestones</dt><dd>{plan.length}</dd></div></dl>
     <nav className="cw-tabs" aria-label="Proposal sections">{[["Proposal",null,Pencil],["Negotiation history","history",History],["Job brief","brief",FileText]].map(([label,key,Icon])=><Link key={label} aria-current={(tab===key || (!key && !["brief","history"].includes(tab)))?"page":undefined} to={key?root+"?tab="+key:root}><Icon size={18}/>{label}</Link>)}</nav>
-    {hired && <Alert variant="success">Freelancer hired. Your contract is ready in your workspace.</Alert>}
     {tab==="brief" ? <section className="cw-panel"><h2>Job brief</h2><p className="cw-copy">{job.description}</p><Link className="cd-open" to={"/jobs/"+job.id}>View project</Link></section> :
     <div className={tab==="history"?"":"cw-split"}>{tab!=="history" && <section className="cw-panel"><h2>Milestone plan</h2><ol className="pw-plan" aria-label="Proposed milestones">{plan.map(m=><li key={m.position}><strong>{m.scope}</strong><small>Day {m.due_day}{m.amount!=null && " · "+proposalPrice(m.amount)}</small></li>)}</ol></section>}
-    <section className="cw-panel"><ProposalReview bid={bid} job={job} owner={owner} historyTab={tab==="history"} busy={busy} setBusy={setBusy} refreshJob={refreshJob} onHired={()=>setHired(true)}/></section></div>}
+    <section className="cw-panel"><ProposalReview bid={bid} job={job} owner={owner} historyTab={tab==="history"} busy={busy} setBusy={setBusy} refreshJob={refreshJob}
+      onHired={contractId=>navigate("/contracts/"+contractId,{replace:true,state:{hired:true}})}/></section></div>}
     </>}
   </main>;
 }

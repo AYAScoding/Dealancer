@@ -98,8 +98,9 @@ export default function AppShell() {
     { to: client ? "/client/settings" : "/freelancer/settings", label: "Settings", icon: Settings },
   ];
   const currentPath = `${location.pathname}${location.search}`;
+  const proposalPage = location.pathname.startsWith("/proposals/") || location.pathname.endsWith("/proposal/new");
   const activeSection = links.find(
-    ({ to }) => (location.pathname.startsWith("/proposals/") && to === home + "?tab=proposals") || (location.pathname.startsWith("/contracts/") && to === home + "?tab=contracts") || to === currentPath || (to === location.pathname && to !== home),
+    ({ to }) => (proposalPage && to === home + "?tab=proposals") || (location.pathname.startsWith("/contracts/") && to === home + "?tab=contracts") || to === currentPath || (to === location.pathname && to !== home),
   );
   const pageName = activeSection?.label || (
     location.pathname.startsWith("/jobs/") ? "Job details" :

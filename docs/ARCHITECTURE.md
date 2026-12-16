@@ -14,7 +14,7 @@ Dealancer is a local-first, two-sided freelancing marketplace and a senior softw
 - `Backend/core/contracts/` owns execution milestones, submissions, private attachments, reviews, cancellations, disputes and activity. The Contract model and its participant-scoped viewset live in jobs.
 - PostgreSQL ORM models and committed migrations define the schema. API roots include `/api/auth/`, `/api/jobs/`, `/api/bids/`, `/api/contracts/`, nested contract dispute history, `/api/disputes/`, categories and skills; schema/docs are `/api/schema/` and `/api/docs/`.
 
-Participant workspaces use the public bid UUID at `/proposals/:id` and the public contract UUID at `/contracts/:id`. Both reuse the shared authenticated API client. Job details still host initial proposal submission.
+Participant workspaces use the public bid UUID at `/proposals/:id` and the public contract UUID at `/contracts/:id`. Job details link to the freelancer-only creation workspace at `/jobs/:id/proposal/new`, keyed by the public job UUID. These workspaces use the shared authenticated API client.
 
 For UI states, theme behavior, current screens and mock-based frontend coverage, see [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md). It documents frontend details; verify current code before relying on any statement that may have changed.
 

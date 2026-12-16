@@ -35,18 +35,26 @@ test("two participants negotiate, agree and hire the reviewed version", async ({
   const freelancer = await participant("freelancer@example.invalid");
   const client = await participant("client@example.invalid");
   await button(freelancer, "Submit a proposal").click();
+  await expect(freelancer).toHaveURL(path + "/proposal/new");
   await freelancer.getByLabel("Cover letter").fill("Design iterations and handoff.");
   await freelancer.getByLabel("Proposed amount ($)").fill("300");
   await freelancer.getByLabel("Estimated delivery (days)").fill("8");
-  await button(freelancer, "Add milestone").click();
+  await button(freelancer, "Divide project into milestones").click();
   const milestone = (n) => freelancer.getByRole("group",{name:`Milestone ${n}`,exact:true});
   await milestone(1).getByLabel("Deliverable").fill("Design exploration");
-  await milestone(1).getByLabel("Due day").fill("3");
+  await milestone(1).getByLabel("Finish within").fill("3");
   await milestone(1).getByLabel("Milestone amount ($)").fill("125");
   await milestone(2).getByLabel("Deliverable").fill("Final design files");
   await milestone(2).getByLabel("Milestone amount ($)").fill("175");
-  await freelancer.getByRole("dialog").screenshot({path:testInfo.outputPath("milestone-builder.png")});
-  await button(freelancer,"Send proposal").click();
+  await freelancer.locator(".proposal-creation").screenshot({path:testInfo.outputPath("milestone-builder.png")});
+  const [submitted] = await Promise.all([
+    freelancer.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/bids/")),
+    button(freelancer,"Send proposal").click(),
+  ]);
+  expect(submitted.status()).toBe(201);
+  const proposal = await submitted.json();
+  await expect(freelancer).toHaveURL("/proposals/" + proposal.id);
+  expect(proposal.milestones.map(step => [step.due_day, step.amount])).toEqual([[3,"125.00"],[8,"175.00"]]);
   await expect(freelancer.getByText("Your proposal was submitted successfully.")).toBeVisible();
   await freelancer.goto("/freelancer/dashboard");
   await freelancer.getByRole("link",{name:/Design a studio portfolio/}).first().click();
@@ -84,13 +92,19 @@ test("two participants negotiate, agree and hire the reviewed version", async ({
   }
   await button(client,"Agree to counteroffer").click();
   await expect(client.getByText("Terms agreed. Final hiring is a separate step.")).toBeVisible();
-  const [hire] = await Promise.all([client.waitForRequest(req=>req.url().endsWith("/accept/")),
+  const proposalPath = new URL(client.url()).pathname;
+  const [hire, openedContract] = await Promise.all([client.waitForRequest(req=>req.url().endsWith("/accept/")),
+    client.waitForResponse(response => /\/api\/contracts\/[0-9a-f-]+\/$/.test(response.url())),
     button(client,"Confirm & hire freelancer").click()]);
   const uuid4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   expect(hire.postDataJSON().negotiation_id).toMatch(uuid4);
   expect(hire.postDataJSON().proposal_version_id).toMatch(uuid4);
-  await expect(client.getByText("accepted",{exact:true}).first()).toBeVisible();
-  const proposalPath = new URL(client.url()).pathname;
+  await expect(client).toHaveURL(/\/contracts\/[0-9a-f-]+$/);
+  expect(openedContract.status()).toBe(200);
+  const hired = await openedContract.json();
+  expect(new URL(client.url()).pathname).toBe("/contracts/" + hired.id);
+  expect(hired.hired_version).toBe(hire.postDataJSON().proposal_version_id);
+  await expect(client.getByRole("status").filter({hasText:"Freelancer hired."})).toBeVisible();
   await client.goto("/client/dashboard");
   await expect(client.locator(".cd-stat strong")).toHaveText(["0","1","0"]);
   await expect(client.getByText("0 of 2 milestones")).toBeVisible();

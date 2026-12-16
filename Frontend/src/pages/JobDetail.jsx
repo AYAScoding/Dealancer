@@ -1,7 +1,6 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Send } from "lucide-react";
-import ProposalEditor from "../components/ProposalEditor";
 import { AuthContext } from "../context/AuthContext";
 import api from "../services/api";
 import { apiError, money, proposalPrice } from "../services/collections";
@@ -10,7 +9,6 @@ import {
   Badge,
   Button,
   Card,
-  Drawer,
   EmptyState,
   LoadingState,
   PageHeader,
@@ -29,64 +27,20 @@ function Job({id}) {
   const { user } = useContext(AuthContext);
   const [job, setJob] = useState(null);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
   const [search] = useSearchParams();
-  const [panel, setPanel] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
   const client = user?.role === "CLIENT";
   const owner = client && String(job?.client_id) === String(user?.id);
   useEffect(() => {
-    if (!publicId.test(id)) {
-
-      return;
-    }
+    if (!publicId.test(id)) return;
     const controller = new AbortController();
     api
       .get(`/jobs/${id}/`, { signal: controller.signal })
-      .then((response) => setJob(response.data))
+      .then((response) => { if (!controller.signal.aborted) setJob(response.data); })
       .catch((err) => {
         if (!controller.signal.aborted)
           setError(apiError(err, "This project could not be loaded."));
       });
     return () => controller.abort();
-  }, [id]);
-  function openPanel(value) {
-    setActionError("");
-    setMessage("");
-    setPanel(value);
-  }
-  async function submit(terms) {
-    setBusy(true);
-    setActionError("");
-    try {
-      const { data } = await api.post("/bids/", {
-        job: job.id,
-        ...terms,
-      });
-      setJob((previous) => ({
-        ...previous,
-        bids: [...(previous.bids || []), data],
-      }));
-      setMessage("Your proposal was submitted successfully.");
-      setPanel(null);
-    } catch (err) {
-      if (err.response?.status === 409) {
-        try {
-          await refreshJob();
-          setPanel(null);
-          setError("");
-          setMessage("The proposal or project has changed. Review the refreshed project.");
-        } catch { setActionError("Could not refresh the project. Reload before trying again."); }
-      } else setActionError(apiError(err, "Your proposal could not be submitted."));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const refreshJob = useCallback(async (signal) => {
-    const { data } = await api.get(`/jobs/${id}/`, { signal });
-    if (!signal?.aborted) setJob(data);
-    return data;
   }, [id]);
   const selected = job?.bids?.find(item => String(item.id) === search.get("proposal"));
   if (!publicId.test(id)) return <Alert>This project link is invalid.</Alert>;
@@ -110,7 +64,6 @@ function Job({id}) {
       >
         <StatusBadge status={job.status} />
       </PageHeader>
-      {message && <Alert variant="success">{message}</Alert>}
       <div className="detail-layout">
         <div>
           <Card className="detail-copy">
@@ -208,7 +161,7 @@ function Job({id}) {
             <Button
               icon={Send}
               disabled={job.status !== "OPEN"}
-              onClick={() => openPanel("proposal")}
+              onClick={() => navigate(`/jobs/${job.id}/proposal/new`)}
             >
               {job.status === "OPEN"
                 ? "Submit a proposal"
@@ -223,19 +176,6 @@ function Job({id}) {
           )}
         </Card>
       </div>
-      {panel === "proposal" && <Drawer
-        open
-        title="Your proposal"
-        onClose={() => {
-          if (!busy) setPanel(null);
-        }}
-      >
-          <>
-            {actionError && <Alert>{actionError}</Alert>}
-            <ProposalEditor hourly={job.budget_type === "HOURLY"} label="Send proposal" busy={busy}
-              onSave={submit} onCancel={() => setPanel(null)} />
-          </>
-      </Drawer>}
     </>
   );
 }

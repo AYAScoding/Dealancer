@@ -41,9 +41,14 @@ const bid = {
   estimated_days: 12,
   status: "PENDING",
 };
+const hiredContract = {
+  id: ids.contract, job: ids.job, job_title: job.title, job_status: "IN_PROGRESS",
+  accepted_bid: ids.bid, hired_version: ids.version, client: "Alex Morgan", freelancer: "Jordan Lee",
+  amount: "1800", status: "ACTIVE", milestones: bid.milestones,
+};
 
 async function fixture(page, role = "FREELANCER", options = {}) {
-  let currentJob = { ...job, bids: role === "CLIENT" ? [{ ...bid }] : [] };
+  let currentJob = { ...job, budget_type: options.hourly ? "HOURLY" : job.budget_type, bids: role === "CLIENT" ? [{ ...bid }] : [] };
   let contracts = options.contracts
     ? [
         {
@@ -55,7 +60,7 @@ async function fixture(page, role = "FREELANCER", options = {}) {
           freelancer: "Jordan Lee",
           amount: "1800",
           status: "ACTIVE",
-          estimated_days: 12,
+          estimated_days: options.contractDays ?? 12,
           bid_cover_letter: bid.cover_letter,
           milestones: bid.milestones,
         },
@@ -99,14 +104,16 @@ async function fixture(page, role = "FREELANCER", options = {}) {
         {...job, id: ids.job.slice(0,-1)+"7", title:"Analytics dashboard", status:"IN_PROGRESS", bid_count:4},
         {...job, id: ids.job.slice(0,-1)+"8", title:"Product UI refresh", status:"COMPLETED", bid_count:2}] : [currentJob];
     else if (path === `/jobs/${ids.job}/`) data = currentJob;
-    else if (path === `/bids/${ids.bid}/`) data = bid;
+    else if (path === `/bids/${ids.bid}/`) data = currentJob.bids.find(item => item.id === ids.bid) || bid;
     else if (path === `/bids/${ids.bid}/negotiations/`) data = {count:0, next:null, results:[]};
     else if (path === `/bids/${ids.bid}/accept/`) {
+      await options.beforeHireResponse?.();
       currentJob = {
         ...currentJob,
         status: "IN_PROGRESS",
         bids: [{ ...bid, status: "ACCEPTED" }],
       };
+      contracts = [hiredContract];
       if (options.hireError)
         return route.fulfill({
           status: 500,
@@ -114,7 +121,8 @@ async function fixture(page, role = "FREELANCER", options = {}) {
         });
       data = currentJob.bids[0];
     } else if (path === "/bids/" && route.request().method() === "POST") {
-      data = { ...bid, ...route.request().postDataJSON() };
+      const terms = route.request().postDataJSON();
+      data = { ...bid, ...terms, milestones: terms.milestones.map((step, index) => ({...step, position:index + 1})) };
       currentJob = { ...currentJob, bids: [data] };
     } else if (path === "/bids/") data = options.empty ? [] : [{...bid, job_status:"OPEN"}];
     else if (path === `/contracts/${ids.contract}/complete/`) {
@@ -223,7 +231,7 @@ test("landing and login work at desktop and mobile sizes", async ({ page }) => {
   await noOverflow(page);
 });
 
-test("marketplace search, filters, proposal, and keyboard dismissal", async ({
+test("marketplace search, filters, and proposal creation navigation", async ({
   page,
 }) => {
   await fixture(page);
@@ -242,19 +250,36 @@ test("marketplace search, filters, proposal, and keyboard dismissal", async ({
   });
   await page.getByRole("heading", { name: job.title }).click();
   await page.getByRole("button", { name: "Submit a proposal" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(page).toHaveURL(`/jobs/${ids.job}/proposal/new`);
+  await expect(page.getByRole("heading", { name: "Project brief" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "My proposals" })).toHaveAttribute("aria-current", "page");
+  const planner = page.locator(".creation-planner");
+  await expect(planner.getByText("By default, your proposal includes one delivery.", { exact: false })).toBeVisible();
+  await expect(planner.getByRole("button")).toHaveCount(1);
+  await expect(planner.getByRole("button", { name: "Divide project into milestones" })).toBeVisible();
+  await expect(planner.getByText("Enter a cover letter describing the work.")).toHaveCount(0);
+  await expect(page.getByLabel("Cover letter")).toHaveAccessibleDescription("Enter a cover letter describing the work.");
+  await planner.screenshot({path:"test-results/planner-default-light.png",animations:"disabled"});
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await planner.screenshot({path:"test-results/planner-default-dark-mobile.png",animations:"disabled"});
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page).toHaveURL(`/jobs/${ids.job}`);
   await page.getByRole("button", { name: "Submit a proposal" }).click();
   await page.getByLabel("Proposed amount ($)").fill("1800");
   await page.getByLabel("Estimated delivery (days)").fill("12");
   await page.getByLabel("Cover letter").fill(bid.cover_letter);
+  await expect(page.getByLabel("Cover letter")).not.toHaveAttribute("aria-invalid");
+  const submitted = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/bids/"));
   await page.getByRole("button", { name: "Send proposal" }).click();
+  expect((await submitted).postDataJSON().milestones).toEqual([{scope:bid.cover_letter,due_day:12,amount:"1800"}]);
+  await expect(page).toHaveURL(`/proposals/${ids.bid}`);
   await expect(
     page.getByText("Your proposal was submitted successfully."),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Your proposal", exact: true }),
+    page.getByRole("heading", { name: "Current proposal", exact: true }),
   ).toBeVisible();
 });
 
@@ -273,21 +298,61 @@ test("proposal links open only a returned bid and numeric project links are reje
   expect(requests).not.toContain("/api/jobs/14/");
 });
 
+test("successful hiring stays pending and opens the exact contract", async ({ page }) => {
+  let releaseHire;
+  const pending = new Promise(resolve => { releaseHire = resolve; });
+  try {
+    await fixture(page, "CLIENT", { beforeHireResponse: () => pending });
+    await page.goto(`/proposals/${ids.bid}`);
+    const writes = [];
+    const reads = [];
+    page.on("request", request => {
+      if (request.url().endsWith("/accept/")) writes.push(request.postDataJSON());
+      if (request.url().endsWith(`/jobs/${ids.job}/`) || request.url().endsWith("/negotiations/")) reads.push(request.url());
+    });
+    const hire = page.getByRole("button", { name: "Confirm & hire freelancer" });
+    await expect(hire).toBeVisible();
+    reads.length = 0;
+    await hire.dblclick();
+    await expect(page.getByRole("button", { name: "Hiring freelancer…" })).toBeDisabled();
+    await expect(page.getByRole("status").filter({ hasText: "Hiring freelancer…" })).toBeVisible();
+    releaseHire();
+    await expect(page).toHaveURL(`/contracts/${ids.contract}`);
+    await expect(page.getByRole("status").filter({ hasText: "Freelancer hired." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: job.title })).toBeVisible();
+    expect(writes).toEqual([{ proposal_version_id: ids.version }]);
+    expect(reads).toEqual([]);
+  } finally {
+    releaseHire();
+  }
+});
+
 test("client hiring reconciles a post-commit API failure", async ({ page }) => {
   await fixture(page, "CLIENT", { hireError: true });
+  let lookupCount = 0;
+  await page.route("**/api/contracts/", route => {
+    if (++lookupCount === 1) return route.fulfill({ status: 503, json: { detail: "Contracts temporarily unavailable" } });
+    return route.fallback();
+  });
+  let writes = 0;
+  page.on("request", request => { if (request.url().endsWith("/accept/")) writes++; });
   await page.goto(`/jobs/${ids.job}`);
   await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByRole("list", { name: "Proposed milestones" })).toContainText("Deliver portfolio");
   const hire = page.waitForRequest((req) => req.url().endsWith(`/bids/${ids.bid}/accept/`));
   await page.getByRole("button", { name: "Confirm & hire freelancer" }).click();
   expect((await hire).postDataJSON().proposal_version_id).toBe(ids.version);
+  await expect(page.getByRole("alert")).toContainText("The contract could not be opened yet");
+  await expect(page.getByRole("button", { name: "Confirm & hire freelancer" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Check hiring status" }).click();
+  await expect(page).toHaveURL(`/contracts/${ids.contract}`);
   await expect(
     page.getByText(
       "Freelancer hired. Your contract is ready in your workspace.",
     ),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  await expect(page.getByText("accepted", { exact: true })).toBeVisible();
+  expect(writes).toBe(1);
 });
 
 test("client overview shows decisions and approved milestone progress", async ({page}) => {
@@ -389,7 +454,8 @@ test("small mobile and tablet layouts respect reduced motion", async ({
   await page.getByRole("heading", { name: job.title }).click();
   await noOverflow(page);
   await page.getByRole("button", { name: "Submit a proposal" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Submit a proposal" })).toBeVisible();
+  await page.getByRole("button", { name: "Divide project into milestones" }).click();
   await noOverflow(page);
   await page.screenshot({
     path: "test-results/proposal-mobile.png",
@@ -454,36 +520,89 @@ test("milestone builder validates precise totals and cumulative deadlines", asyn
   await page.getByLabel("Cover letter").fill("Design and delivery");
   await page.getByLabel("Proposed amount ($)").fill("0.30");
   await page.getByLabel("Estimated delivery (days)").fill("4");
-  await page.getByRole("button", { name: "Add milestone" }).click();
+  await expect(page.getByRole("region", { name: "Time (days)" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Divide project into milestones" }).click();
+  await expect(page.getByRole("button", { name: "Divide project into milestones" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add milestone" })).toBeVisible();
   const first = page.getByRole("group", { name: "Milestone 1", exact: true });
   const last = page.getByRole("group", { name: "Milestone 2", exact: true });
-  await first.getByLabel("Due day").fill("2");
+  const time = page.getByRole("region", { name: "Time (days)" });
+  const budget = page.getByRole("region", { name: "Budget", exact: true });
+  const timeProgress = time.getByRole("progressbar");
+  const budgetProgress = budget.getByRole("progressbar");
+  await first.getByLabel("Finish within").fill("2");
+  await expect(time.locator(".planner-marker").first()).toHaveAttribute("style", /left: 50%/);
   await first.getByLabel("Milestone amount ($)").fill("0.10");
+  await expect(budget.locator(".planner-marker").first()).toHaveAttribute("style", /left: 33\.333/);
+  await expect(timeProgress).toHaveAttribute("aria-valuenow", "100");
+  await expect(budgetProgress).toHaveAttribute("aria-valuenow", "33");
+  await expect(time.getByRole("status")).toHaveText("Timeline matched");
+  await expect(budget.getByRole("status")).toHaveText("$0.20 remaining to allocate.");
   await last.getByLabel("Deliverable").fill("Handoff");
   await last.getByLabel("Milestone amount ($)").fill("0.19");
-  await expect(page.getByText("Milestone amounts must add up", { exact: false })).toBeVisible();
-  await last.getByLabel("Due day").fill("1");
+  await expect(budget.getByRole("status")).toHaveText("$0.01 remaining to allocate.");
+  await last.getByLabel("Milestone amount ($)").fill("0.21");
+  await expect(budget.getByRole("status")).toHaveText("$0.01 over budget.");
+  await expect(budget).toHaveAttribute("data-state", "invalid");
+  await last.getByLabel("Finish within").fill("1");
+  await expect(time.getByRole("status")).toHaveText("Use positive whole deadlines in order.");
   await expect(page.getByRole("button", { name: "Send proposal" })).toBeDisabled();
-  await last.getByLabel("Due day").fill("4");
+  await last.getByLabel("Finish within").fill("5");
+  await expect(time.getByRole("status")).toHaveText("Deadlines cannot exceed day 4.");
+  await expect(timeProgress).toHaveAttribute("aria-valuenow", "50");
+  await last.getByLabel("Finish within").fill("3");
+  await expect(time.getByRole("status")).toHaveText("Final milestone must reach day 4.");
+  await expect(timeProgress).toHaveAttribute("aria-valuenow", "75");
+  await expect(time).toHaveAttribute("data-state", "incomplete");
+  await page.locator(".creation-planner").screenshot({path:"test-results/planner-incomplete-and-over-budget.png",animations:"disabled"});
+  await last.getByLabel("Finish within").fill("4");
   await last.getByLabel("Milestone amount ($)").fill("0.20");
+  await first.getByLabel("Finish within").fill("4");
+  await expect(time.getByText("M1 · 4d")).toBeVisible();
+  await expect(time.getByText("M2 · 4d")).toBeVisible();
+  await expect(time.locator(".planner-marker").first()).toHaveAttribute("style", /left: 100%/);
+  await expect(time.locator(".planner-marker").last()).toHaveAttribute("style", /left: 100%/);
+  await expect(time.locator(".planner-label").last()).toHaveAttribute("style", /--lane: 1/);
+  await expect(budget.locator(".planner-marker").last()).toHaveAttribute("style", /left: 100%/);
+  await expect(budget.getByRole("status")).toHaveText("Budget matched");
+  await page.getByRole("button", { name: "Add milestone" }).click();
+  await expect(time.getByText("M3 · 4d")).toBeVisible();
+  await expect(page.getByText("Plan ready", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove milestone 3" }).click();
+  await expect(time.getByText("M3 · 4d")).toHaveCount(0);
+  await expect(page.locator(".planner-ready")).toContainText("$0.30 total");
+  await expect(page.locator(".planner-ready + fieldset")).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({path:"test-results/proposal-creation-desktop.png",fullPage:true,animations:"disabled"});
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({path:"test-results/proposal-creation-mobile-dark.png",fullPage:true,animations:"disabled"});
   const submit = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/bids/"));
   await page.getByRole("button", { name: "Send proposal" }).click();
   expect((await submit).postDataJSON().milestones.map(m => m.amount)).toEqual(["0.10", "0.20"]);
+  await expect(page).toHaveURL(`/proposals/${ids.bid}`);
 });
 
 test("hourly milestone plan sends scope and days only", async ({ page }) => {
-  await fixture(page);
-  await page.route(`**/api/jobs/${ids.job}/`, route => route.fulfill({ json: { ...job, budget_type:"HOURLY", bids:[] } }));
+  await fixture(page, "FREELANCER", { hourly: true });
   await page.goto(`/jobs/${ids.job}`);
   await page.getByRole("button", { name: "Submit a proposal" }).click();
   await page.getByLabel("Cover letter").fill("Research");
   await page.getByLabel("Hourly rate ($)").fill("42.50");
   await page.getByLabel("Estimated delivery (days)").fill("2");
-  await page.getByRole("button", { name: "Customize milestones" }).click();
+  await page.getByRole("button", { name: "Divide project into milestones" }).click();
+  await page.getByRole("group", { name: "Milestone 2", exact: true }).getByLabel("Deliverable").fill("Report");
+  await expect(page.getByRole("region", { name: "Time (days)" })).toBeVisible();
+  await expect(page.getByText("Timeline matched", { exact: true })).toBeVisible();
+  await expect(page.locator(".planner-ready")).not.toContainText("$");
+  await expect(page.getByRole("region", { name: "Budget", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Milestone amount ($)")).toHaveCount(0);
   const submit = page.waitForRequest(req => req.method() === "POST" && req.url().endsWith("/bids/"));
   await page.getByRole("button", { name: "Send proposal" }).click();
-  expect((await submit).postDataJSON().milestones).toEqual([{scope:"Research",due_day:2}]);
+  expect((await submit).postDataJSON().milestones).toEqual([{scope:"Research",due_day:2},{scope:"Report",due_day:2}]);
+  await expect(page).toHaveURL(`/proposals/${ids.bid}`);
 });
 
 test("counter comparison, stale review recovery and exact negotiated hiring", async ({ page }) => {
@@ -503,8 +622,11 @@ test("counter comparison, stale review recovery and exact negotiated hiring", as
   });
   await page.route(`**/api/bids/${ids.bid}/accept/`, route => {
     expect(route.request().postDataJSON()).toEqual({proposal_version_id:ids.counter,negotiation_id:ids.round});
-    saved = true; return route.fulfill({json:{...bid,status:"ACCEPTED"}});
+    saved = true; return route.fulfill({json:{...bid,status:"ACCEPTED",proposal_version_id:ids.counter}});
   });
+  await page.route("**/api/contracts/", route => route.fulfill({json:{count:1,next:null,results:[
+    {...hiredContract, hired_version:ids.counter},
+  ]}}));
   await page.setViewportSize({width:390,height:844});
   await page.goto(`/jobs/${ids.job}`);
   await page.getByRole("button",{name:"Review",exact:true}).click();
@@ -514,6 +636,7 @@ test("counter comparison, stale review recovery and exact negotiated hiring", as
   await page.getByRole("button",{name:"Agree to counteroffer"}).click();
   await expect(page.getByRole("alert")).toContainText("proposal or negotiation has changed");
   await page.getByRole("button",{name:"Confirm & hire freelancer"}).click();
+  await expect(page).toHaveURL(`/contracts/${ids.contract}`);
   await expect(page.getByText("Freelancer hired. Your contract is ready in your workspace.")).toBeVisible();
 });
 
@@ -587,7 +710,7 @@ test("freelancer paginated plans, frozen deadlines and retry",async ({page})=>{
 });
 
 test("contract workspace restores deep links, paginates records and adapts to mobile", async ({page})=>{
-  await fixture(page,"CLIENT",{contracts:true});
+  await fixture(page,"CLIENT",{contracts:true,contractDays:1});
   const root = "/contracts/"+ids.contract;
   const items = [
     {id:ids.round,position:1,title:"Initial concept",scope:"Prepare the initial layout.",amount:"250.50",status:"APPROVED",deadline:null},
@@ -603,6 +726,7 @@ test("contract workspace restores deep links, paginates records and adapts to mo
       results:[{id:older?ids.round:ids.version,kind:older?"SUBMITTED":"APPROVED",created_at:"2026-12-10T12:00:00Z",actor_id:null}]}});
   });
   await page.goto(root+"?milestone="+ids.version);
+  await expect(page.locator(".cw-heading").first().locator("p")).toContainText(/· 1 day$/);
   await expect(page.locator(".cw-detail")).toContainText("300.25");
   await expect(page.locator(".cw-detail")).toContainText("Overdue");
   await expect(page.locator(".cw-progress")).toContainText("1 of 2");
