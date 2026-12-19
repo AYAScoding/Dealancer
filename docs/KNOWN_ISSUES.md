@@ -12,6 +12,8 @@ Verify current source/configuration before acting; this file records known limit
 
 ## Frontend and product
 
+- The binary proposal stylesheet has been recovered; production build and all 39 mocked production-preview regressions pass. Only the final default-delivery explanation and cover-letter feedback styles required reconstruction, so their original spacing cannot be guaranteed. An isolated blank-page startup timeout under Vite development mode remains unconfirmed; its three focused traced reruns passed. Use the opt-in Chrome production-preview configuration because installed Edge 111 lacks a required API. See [recovery provenance, results and commands](ENVIRONMENT_RECOVERY.md), including navigation repetitions and deferred Redis checks.
+
 - [`Frontend/UI-NOTES.md`](../Frontend/UI-NOTES.md) documents current design and workflow behavior, fixture-based test boundaries, lint findings, and follow-up priorities. Confirm time-sensitive details against source before relying on them.
 - Playwright fixtures mostly intercept APIs: they test frontend flows, not backend permissions, database integrity, email delivery or payments. `two-factor-live.spec.js` is opt-in and creates/deletes a temporary account; run only against a confirmed disposable/local database, never production.
 - Marketplace filtering currently loads the collection before client-side filtering; consider server-side pagination/filtering when volume warrants it. Dashboard counts include paginated results.

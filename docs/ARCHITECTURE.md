@@ -32,6 +32,8 @@ Important integrations follow the actual architecture: frontend request → shar
 
 ## Local backend setup
 
+For the restored Windows machine, use the explicit no-email/no-Redis verification configuration and commands in [Environment recovery](ENVIRONMENT_RECOVERY.md). Normal application settings are unchanged.
+
 Use Python 3.13 (the verified local version) and a virtual environment. From `Backend/core`, run `python -m pip install -r requirements.txt`. The local PostgreSQL server must match the database configuration in `core/settings.py`. Django's test runner needs a local database role with permission to create a disposable test database.
 
 Supply `FRONTEND_URL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL` through the local environment or an untracked `Backend/core/.env`. For hiring notifications, run a Redis server at the configured broker address and a Celery worker. The `celery[redis]` package extra installs the compatible Python Redis client. For local single-process development, start the worker from `Backend/core` with `python -m celery -A core worker --pool=solo`.

@@ -185,7 +185,9 @@ def run():
                 else:
                     env.update(DEALANCER_SAMPLES=samples, DEALANCER_JOB_ID=str(job.public_id))
                     scenario = "two participants negotiate"
-                subprocess.run([shutil.which("node"), "node_modules/@playwright/test/cli.js", "test",
+                playwright_config = os.environ.get("DEALANCER_PLAYWRIGHT_CONFIG")
+                config_args = ["--config", playwright_config] if playwright_config else []
+                subprocess.run([shutil.which("node"), "node_modules/@playwright/test/cli.js", "test", *config_args,
                                 "negotiation-live.spec.js", "--workers=1", "--grep", scenario],
                                cwd=frontend, env=env, check=True)
             finally:

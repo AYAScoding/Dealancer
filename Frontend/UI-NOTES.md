@@ -26,6 +26,8 @@
 
 From `Frontend`:
 
+On the restored Windows environment, use `npm.cmd` for these commands because PowerShell blocks `npm.ps1`. See [Environment recovery](../docs/ENVIRONMENT_RECOVERY.md) for current verification results and blockers.
+
 ```powershell
 npm run dev
 npm run build

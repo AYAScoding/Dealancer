@@ -1,6 +1,10 @@
 # Dealancer project status
 
-The current checkpoint on `feature/contract-lifecycle` is Phase 2.5D.3c final acceptance. The verification changes are uncommitted on top of `1dafcfb`. [Acceptance record](#phase-25d3c-final-acceptance)
+The current committed checkpoint is the Phase 2 merge on `main`, `d7edaaf`, including the final hiring and proposal workspace improvements. Phase 3 remains in planning. [Acceptance record](#phase-25d3c-final-acceptance)
+
+**Environment recovery and frontend baseline.** Python, Node/npm and PostgreSQL are operational. The accepted backend checkpoint passed all 99 tests and the disposable PostgreSQL browser workflow with in-memory email/tasks. The binary proposal stylesheet is now recovered from an intact Git object, with only two small UI blocks reconstructed. Production build and ESLint passed. The fresh production-preview Chrome regression run passed all 39 mocked tests, with six expected integration exclusions. Navigation passed ten focused repetitions; an intermittent development startup timeout remains unconfirmed. Redis, WSL and Celery worker recovery remain deferred. Normal application settings, backend logic and participant workflows are unchanged. Phase 3 is not implemented. [Recovery provenance, screenshots, verification and limitations](docs/ENVIRONMENT_RECOVERY.md)
+
+**Manual local startup.** Opt-in `core.local_dev_settings` supports Django on localhost:8000 and Vite on localhost:5173, with a private file mailbox and eager tasks. Live browser registration, local verification, sign-in and authenticated reads passed for both roles; synthetic accounts/messages were removed. A local inbox reader opens decoded emails in Notepad. No real email, business-rule changes, commit or push was performed. [Start/stop commands and email access](docs/ENVIRONMENT_RECOVERY.md#manual-local-startup)
 
 | Completed phase | Delivered |
 | --- | --- |
