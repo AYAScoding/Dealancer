@@ -85,3 +85,9 @@ Migration contracts.0004_disputes ran first on a separate PostgreSQL restore and
 All 99 PostgreSQL backend tests passed. Five dispute races used separate connections to cover duplicate openings, final approval, cancellation approval, competing moderator decisions and new evidence during resolution. All 16 mocked workspace regressions passed. Django checks and migration checks passed. OpenAPI validation covered eight dispute paths, public UUID references and private downloads. Eleven account views still have schema inference diagnostics and enum naming warnings remain.
 
 Participants can open disputes, submit evidence and read decisions in Contract support. Moderator operations remain API-only. Workspace refresh retrieves changes made in another session. Grant the dedicated permission explicitly before using moderation. See [Security](SECURITY.md) for private file restrictions and production scanning requirements.
+
+## Phase 3 readiness
+
+- Messaging and notification routes are placeholders at the environment-recovery baseline. The approved architecture is documented and implementation is pending.
+- The current hiring task has no durable outbox. Real Redis, independent Celery worker and scheduler recovery must be verified during Phase 3 acceptance. Eager tasks and local email capture cover local logic only. [Environment recovery](ENVIRONMENT_RECOVERY.md)
+- Phase 3 must verify concurrent token refresh under polling and outbox retry and claim recovery. SMTP cannot guarantee exactly-once delivery, even with unique email intent in PostgreSQL.

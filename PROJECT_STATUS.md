@@ -1,6 +1,15 @@
 # Dealancer project status
 
-The current committed checkpoint is the Phase 2 merge on `main`, `d7edaaf`, including the final hiring and proposal workspace improvements. Phase 3 remains in planning. [Acceptance record](#phase-25d3c-final-acceptance)
+The Phase 2 release tag `v0.2.0` points to the merge `d7edaaf`. The current `main` baseline is `e80dabc` (environment recovery), and `feature/messaging-notifications` starts from that baseline. [Phase 2 acceptance record](#phase-25d3c-final-acceptance)
+
+Phase 3.1 is complete through architecture approval, documentation and local branch preparation. Application implementation has not started. See the [approved business rules](docs/BUSINESS_RULES.md#phase-3-messaging-and-notification-rules) and [implementation design](docs/ARCHITECTURE.md#phase-3-messaging-and-notifications).
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 3.1 | Architecture, documentation and branch preparation | Prepared for review |
+| 3.2 | Messaging backend and frontend | Pending |
+| 3.3 | Notifications backend, email outbox and frontend | Pending |
+| 3.4 | Integration, security acceptance and merge | Pending |
 
 **Environment recovery and frontend baseline.** Python, Node/npm and PostgreSQL are operational. The accepted backend checkpoint passed all 99 tests and the disposable PostgreSQL browser workflow with in-memory email/tasks. The binary proposal stylesheet is now recovered from an intact Git object, with only two small UI blocks reconstructed. Production build and ESLint passed. The fresh production-preview Chrome regression run passed all 39 mocked tests, with six expected integration exclusions. Navigation passed ten focused repetitions; an intermittent development startup timeout remains unconfirmed. Redis, WSL and Celery worker recovery remain deferred. Normal application settings, backend logic and participant workflows are unchanged. Phase 3 is not implemented. [Recovery provenance, screenshots, verification and limitations](docs/ENVIRONMENT_RECOVERY.md)
 

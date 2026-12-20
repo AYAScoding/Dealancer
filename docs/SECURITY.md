@@ -60,3 +60,12 @@ Grant contracts.moderate_dispute explicitly to a trusted active account or group
 The moderator permission grants case-wide access to the dispute queue, statements, private evidence and explicitly linked delivery or cancellation evidence. It does not expand the general contract queryset. Both participants can read each other's statements and files, including after closure. Only participants can add evidence. Never publish storage keys or serve the private directory through media routes. The upload restrictions, malware scanning requirement and recovery procedure above also apply to dispute files.
 
 The service rechecks permission, nonparticipation and state under the shared job lock. Database triggers protect immutable evidence and verify an independent moderator grant when each transition occurs. Historical decisions remain valid after permission removal. The marketplace audit checks evidence links, actors, event counts, outcomes and attachment metadata. The private file audit checks physical presence separately.
+
+## Phase 3 messaging and notification access
+
+These approved controls are pending implementation.
+
+- Require an authenticated, active, verified account with a complete profile for every messaging operation, including history, search, lists, unread counts and read acknowledgements. Apply the gate in DRF and preserve the frontend profile gate.
+- Scope conversation access to the job owner and bidding freelancer. Scope messages and cursor targets through the authorized conversation, and scope notifications through their recipient. Staff and dispute moderation do not grant chat access. Return 404 for unrelated or hidden resources. Public UUIDv4 identifiers are unique and immutable. They identify resources without authorizing access. Never expose internal database IDs.
+- Derive sender, participants and recipient from stored relationships and the authenticated user. Validate message text and render it with React escaping. Keep private content out of logs and email summaries. Expose only the caller's unread state. Keep outbox rows and sensitive delivery data out of participant APIs and log sanitized failure codes.
+- During security acceptance, check foreign and mismatched UUIDs across reads, writes, search and counts, verify profile gates, and test message retries and terminal lifecycle races on PostgreSQL.

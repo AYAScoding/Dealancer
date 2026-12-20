@@ -97,3 +97,9 @@ Set `DEALANCER_DISPUTE_CONFLICT_TEST=1` and run the same runner for the Phase 2.
 ### Contract support navigation
 
 Cancellation and Disputes share the Contract support tab. A plain support link opens Disputes while a case is unresolved and Cancellation otherwise. The selected section is recorded in the URL for refresh and browser history. Existing request and case links select their corresponding section and retain the record UUID. The amber freeze notice links to the active case from either section and from the other contract tabs.
+
+## Phase 3 planned messaging and notifications
+
+The current Messages and Notifications routes are placeholders. Phase 3 will introduce the participant inbox and conversation history, plus a global bell with a recent-notification popover and a dedicated history page. Preserve the emerald and cream design system, dark theme and distinct role navigation. Reuse `AppShell`, shared UI primitives, `ProtectedRoute` and the shared Axios client.
+
+Keep the profile-completion gate for every chat surface. Use bounded HTTP polling, separate chat and notification unread counts, and mark messages read only through an explicit acknowledgement of displayed conversation history. Opening the bell leaves notifications unread. Coordinate token refresh across concurrent requests and stop polling when the relevant view or session ends.
