@@ -90,7 +90,7 @@ The ruling records the actual moderator as reviewer. A previously reviewed versi
 
 ## Phase 3 messaging and notification rules
 
-These approved rules are pending implementation.
+Messaging is implemented in the backend and frontend. Persistent notifications and the critical-email outbox are pending.
 
 - One private conversation per Bid survives proposal revisions and hiring. On an open, unhired job, only the client may initiate after proposal submission while the bid is pending. Either participant may initiate for the matching accepted bid on an active contract with an in-progress job. The first message and conversation commit together. Both participants may send once initiated while eligible, including during pending cancellation and active disputes.
 - Rejected and withdrawn proposals, cancelled jobs (even with pending bids), and completed or cancelled contracts retain read-only message history. A hire through a different bid grants no messaging rights on competing bids. Participants may still update their own read state for existing history.

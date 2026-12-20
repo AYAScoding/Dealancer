@@ -63,7 +63,7 @@ The service rechecks permission, nonparticipation and state under the shared job
 
 ## Phase 3 messaging and notification access
 
-These approved controls are pending implementation.
+Messaging authorization, public identity, and read-state isolation are implemented in the backend. Notification and email outbox controls are pending.
 
 - Require an authenticated, active, verified account with a complete profile for every messaging operation, including history, search, lists, unread counts and read acknowledgements. Apply the gate in DRF and preserve the frontend profile gate.
 - Scope conversation access to the job owner and bidding freelancer. Scope messages and cursor targets through the authorized conversation, and scope notifications through their recipient. Staff and dispute moderation do not grant chat access. Return 404 for unrelated or hidden resources. Public UUIDv4 identifiers are unique and immutable. They identify resources without authorizing access. Never expose internal database IDs.

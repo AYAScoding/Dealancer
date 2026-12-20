@@ -138,7 +138,8 @@ def run():
         profile.skills.add(Skill.objects.create(category=category, name="Design systems"))
         conflict_run = os.environ.get("DEALANCER_DISPUTE_CONFLICT_TEST") == "1"
         resolution_run = os.environ.get("DEALANCER_RESOLUTION_TEST") == "1"
-        focused_run = conflict_run or resolution_run
+        messaging_run = os.environ.get("DEALANCER_MESSAGING_TEST") == "1"
+        focused_run = conflict_run or resolution_run or messaging_run
         for role in (() if focused_run else ("CLIENT", "FREELANCER")):
             outsider = CustomUser.objects.create_user(email=f"other-{role.lower()}@example.invalid",
                 password=password, role=role, first_name="Other", last_name="Participant", is_verified=True)
@@ -182,11 +183,18 @@ def run():
                 elif resolution_run:
                     env["DEALANCER_RESOLUTION_TARGETS"] = json.dumps(targets)
                     scenario = "moderator ruling:"
+                elif messaging_run:
+                    for role, color in (("client", "green"), ("freelancer", "navy")):
+                        Image.new("RGB", (32, 32), color).save(Path(samples) / f"{role}-avatar.png")
+                    env.update(DEALANCER_JOB_ID=str(job.public_id), DEALANCER_SAMPLES=samples)
+                    scenario = "messaging participants"
                 else:
                     env.update(DEALANCER_SAMPLES=samples, DEALANCER_JOB_ID=str(job.public_id))
                     scenario = "two participants negotiate"
                 playwright_config = os.environ.get("DEALANCER_PLAYWRIGHT_CONFIG")
                 config_args = ["--config", playwright_config] if playwright_config else []
+                if messaging_run:
+                    config_args.extend(["--output", "test-results/messaging-live"])
                 subprocess.run([shutil.which("node"), "node_modules/@playwright/test/cli.js", "test", *config_args,
                                 "negotiation-live.spec.js", "--workers=1", "--grep", scenario],
                                cwd=frontend, env=env, check=True)
@@ -205,6 +213,17 @@ def run():
             verify_resolutions(targets, owner, moderator)
             return
         contract = Contract.objects.get(job=job)
+        if messaging_run:
+            conversation = contract.accepted_bid.conversation
+            assert contract.status == conversation.bid.job.status == "CANCELLED"
+            assert list(conversation.messages.order_by("sequence").values_list("sender_id", "body")) == [
+                (owner.pk, "Could we discuss the design handoff?"),
+                (worker.pk, "Yes, I will prepare a handoff outline."),
+                (owner.pk, "Thanks. Let’s keep the notes in this conversation."),
+            ]
+            assert conversation.freelancer_read_sequence == 3
+            print("Verified three messages on one proposal conversation, a persisted unread cursor and terminal closure.")
+            return
         job.refresh_from_db()
         cancelled = os.environ.get("DEALANCER_CANCELLATION_TEST") == "1"
         assert contract.status == job.status == ("CANCELLED" if cancelled else "COMPLETED")
@@ -239,5 +258,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as private:
         alias = settings.STORAGES["deliveries"]
         storage = {**alias, "OPTIONS": {**alias["OPTIONS"], "location": private}}
-        with override_settings(STORAGES={**settings.STORAGES, "deliveries": storage}):
+        overrides = {"STORAGES": {**settings.STORAGES, "deliveries": storage}}
+        if os.environ.get("DEALANCER_MESSAGING_TEST") == "1":
+            overrides["MEDIA_ROOT"] = Path(private) / "profile-media"
+        with override_settings(**overrides):
             run()

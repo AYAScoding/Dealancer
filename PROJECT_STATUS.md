@@ -2,16 +2,22 @@
 
 The Phase 2 release tag `v0.2.0` points to the merge `d7edaaf`. The current `main` baseline is `e80dabc` (environment recovery), and `feature/messaging-notifications` starts from that baseline. [Phase 2 acceptance record](#phase-25d3c-final-acceptance)
 
-Phase 3.1 is complete through architecture approval, documentation and local branch preparation. Application implementation has not started. See the [approved business rules](docs/BUSINESS_RULES.md#phase-3-messaging-and-notification-rules) and [implementation design](docs/ARCHITECTURE.md#phase-3-messaging-and-notifications).
+Phase 3.1 is complete through architecture approval, documentation and local branch preparation. The Phase 3.2 messaging backend and frontend are implemented for review. Notification work remains pending. See the [business rules](docs/BUSINESS_RULES.md#phase-3-messaging-and-notification-rules), [messaging API](docs/ARCHITECTURE.md#messaging-api), and [frontend notes](Frontend/UI-NOTES.md#phase-3-messaging-and-notifications).
 
 | Stage | Scope | Status |
 | --- | --- | --- |
-| 3.1 | Architecture, documentation and branch preparation | Prepared for review |
-| 3.2 | Messaging backend and frontend | Pending |
+| 3.1 | Architecture, documentation and branch preparation | Complete |
+| 3.2 | Messaging backend and frontend | Ready for review |
 | 3.3 | Notifications backend, email outbox and frontend | Pending |
 | 3.4 | Integration, security acceptance and merge | Pending |
 
-**Environment recovery and frontend baseline.** Python, Node/npm and PostgreSQL are operational. The accepted backend checkpoint passed all 99 tests and the disposable PostgreSQL browser workflow with in-memory email/tasks. The binary proposal stylesheet is now recovered from an intact Git object, with only two small UI blocks reconstructed. Production build and ESLint passed. The fresh production-preview Chrome regression run passed all 39 mocked tests, with six expected integration exclusions. Navigation passed ten focused repetitions; an intermittent development startup timeout remains unconfirmed. Redis, WSL and Celery worker recovery remain deferred. Normal application settings, backend logic and participant workflows are unchanged. Phase 3 is not implemented. [Recovery provenance, screenshots, verification and limitations](docs/ENVIRONMENT_RECOVERY.md)
+**Phase 3.2 backend verification.** All 63 targeted messaging and marketplace regression tests passed on disposable PostgreSQL, including concurrent initiation and both send-versus-final-approval lock orders. Django checks passed and the migration dry run found no drift. OpenAPI validation completed with existing account serializer and marketplace schema diagnostics. The new migration was exercised on the disposable database.
+
+**Phase 3.2 frontend verification.** The Chrome production-preview run passed all 44 mocked messaging, workspace and account checks. The focused live browser scenario passed with synthetic participants on disposable PostgreSQL, preserving one conversation through hiring and cancellation and verifying three messages and the read cursor. The production build retained its existing chunk-size warning. [Frontend notes](Frontend/UI-NOTES.md#phase-3-messaging-and-notifications)
+
+**Counterpart avatars.** All 15 messaging backend tests passed on disposable PostgreSQL. The live Chrome scenario passed with two distinct profile-photo uploads, initials before upload, and verified image loading in the inbox, header and message history after reload in light and dark themes. No migration was needed.
+
+**Environment recovery and frontend baseline.** Python, Node/npm and PostgreSQL are operational. The accepted backend checkpoint passed all 99 tests and the disposable PostgreSQL browser workflow with in-memory email/tasks. The binary proposal stylesheet is now recovered from an intact Git object, with only two small UI blocks reconstructed. Production build and ESLint passed. The fresh production-preview Chrome regression run passed all 39 mocked tests, with six expected integration exclusions. Navigation passed ten focused repetitions; an intermittent development startup timeout remains unconfirmed. Redis, WSL and Celery worker recovery remain deferred. The recovery commit preserved normal application settings, marketplace business logic and participant workflows. [Recovery provenance, screenshots, verification and limitations](docs/ENVIRONMENT_RECOVERY.md)
 
 **Manual local startup.** Opt-in `core.local_dev_settings` supports Django on localhost:8000 and Vite on localhost:5173, with a private file mailbox and eager tasks. Live browser registration, local verification, sign-in and authenticated reads passed for both roles; synthetic accounts/messages were removed. A local inbox reader opens decoded emails in Notepad. No real email, business-rule changes, commit or push was performed. [Start/stop commands and email access](docs/ENVIRONMENT_RECOVERY.md#manual-local-startup)
 

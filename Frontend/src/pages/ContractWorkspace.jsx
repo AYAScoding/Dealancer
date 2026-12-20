@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Coins, Handshake, Shield, ShieldAlert, FileText, History, Layers } from "lucide-react";
+import { ArrowLeft, CalendarDays, Coins, Handshake, Shield, ShieldAlert, FileText, History, Layers, MessageCircle } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import { Alert, LoadingState, StatusBadge } from "../components/ui";
 import DisputeSupport from "../components/DisputeSupport";
@@ -104,7 +104,7 @@ function Workspace({id, user}) {
     {hired}
     <header className="cw-heading"><div><h1>{contract.job_title}</h1>
       <p>{client ? "Freelancer: " + contract.freelancer : "Client: " + contract.client} · {fixed ? "Fixed-price contract" : hourly ? "Hourly contract" : "Pricing model unavailable"} · {price(contract.amount)}{fixed ? " total" : hourly ? " per hour" : ""} · {contract.estimated_days != null ? contract.estimated_days + (Number(contract.estimated_days) === 1 ? " day" : " days") : "Duration unavailable"}</p></div>
-      <StatusBadge status={contract.status}/></header>
+      <div className="messaging-workspace-actions"><StatusBadge status={contract.status}/>{contract.accepted_bid && <Link className="button button-secondary" to={`/messages?proposal=${contract.accepted_bid}&contract=${contract.id}`}><MessageCircle size={17} aria-hidden="true"/> Messages</Link>}</div></header>
     {notice && <p role="status">{notice} {contract.status==="COMPLETED" && "The contract and job are complete."}</p>}
     <div className="cw-progress"><strong>Contract progress</strong>{milestones.length===total && total>0 ? <>
       <progress aria-label="Approved execution milestones" max={total} value={approved}/><span>{approved} of {total} milestones approved</span></> : <span>{total ? "Milestone count incomplete" : "No execution milestones"}</span>}</div>

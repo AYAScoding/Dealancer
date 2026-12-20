@@ -78,6 +78,7 @@ INSTALLED_APPS = [
     "users.apps.UsersConfig",
     "jobs",
     "contracts",
+    "messaging",
     "django_filters"
 ]
 

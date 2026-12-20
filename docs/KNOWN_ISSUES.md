@@ -88,6 +88,6 @@ Participants can open disputes, submit evidence and read decisions in Contract s
 
 ## Phase 3 readiness
 
-- Messaging and notification routes are placeholders at the environment-recovery baseline. The approved architecture is documented and implementation is pending.
+- Messaging uses the implemented REST API. The Notifications page remains a placeholder. Notification persistence and the email outbox are pending.
 - The current hiring task has no durable outbox. Real Redis, independent Celery worker and scheduler recovery must be verified during Phase 3 acceptance. Eager tasks and local email capture cover local logic only. [Environment recovery](ENVIRONMENT_RECOVERY.md)
-- Phase 3 must verify concurrent token refresh under polling and outbox retry and claim recovery. SMTP cannot guarantee exactly-once delivery, even with unique email intent in PostgreSQL.
+- Polling shares token refresh within a browser tab. Outbox retry and claim recovery remain Phase 3 acceptance work. SMTP cannot guarantee exactly-once delivery, even with unique email intent in PostgreSQL.

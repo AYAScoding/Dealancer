@@ -40,6 +40,24 @@ Open `http://localhost:5173`. The API is `http://localhost:8000/api/`. The expli
 
 Stop each server with Ctrl+C in its terminal; Ctrl+Break also stops Django. If npm asks whether to terminate the batch job, answer Y. Do not start duplicate servers on occupied ports. PostgreSQL remains a Windows service. The backend command disables automatic reloading; restart it after Python changes. Vite retains frontend hot reload.
 
+### Local messaging setup
+
+The browser runner migrates its disposable database automatically. The manual server points at the existing development database, so it needs the messaging migration separately. In the backend directory, inspect the status and migration plan before applying it.
+
+```powershell
+..\env\Scripts\python.exe -B manage.py showmigrations messaging --settings=core.local_dev_settings
+..\env\Scripts\python.exe -B manage.py migrate --plan --settings=core.local_dev_settings
+```
+
+If `messaging.0001_initial` is unchecked and the plan is the expected additive messaging migration, stop the local Django process, then run:
+
+```powershell
+..\env\Scripts\python.exe -B manage.py migrate messaging --noinput --settings=core.local_dev_settings
+..\env\Scripts\python.exe -X utf8 -B manage.py runserver localhost:8000 --noreload --settings=core.local_dev_settings
+```
+
+If the migration is already checked but the backend was started before messaging was added, restart Django with the same command. With the current server, unauthenticated GET requests to `/api/conversations/` and `/api/messaging/unread/` return JSON 401. A Django route 404 on both paths indicates that the running process does not have the current URLs. An authenticated 404 on the conversation lookup for a proposal can be expected before its first message. The existing Vite process can stay running if it targets `http://localhost:8000/api`.
+
 ### Local registration and email
 
 Client and freelancer registration work against the fresh development database. Each account needs its own email address, email verification and profile completion before marketplace access. Existing role and onboarding checks remain enforced.

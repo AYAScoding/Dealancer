@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Layers, FileText, UserRound, Settings,
@@ -9,6 +9,7 @@ import {
   BriefcaseBusiness,
   LogOut,
   Menu,
+  MessageCircle,
   Search,
   X,
 } from "lucide-react";
@@ -17,18 +18,29 @@ import Brand from "./Brand";
 import RouteContent from "./RouteContent";
 import ThemeSelector from "./ThemeSelector";
 import api from "../services/api";
+import usePolling from "../services/usePolling";
+import { MessagingContext } from "../context/MessagingContext";
 
 export default function AppShell() {
   const { user, logout } = useContext(AuthContext);
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
-  const [photo, setPhoto] = useState("");
+  const [avatar, setAvatar] = useState(null);
+  const [messageCount, setMessageCount] = useState(null);
+  const userId = user?.id;
+  const photo = avatar?.userId === userId ? avatar?.url : "";
+  const unread = messageCount?.userId === userId ? messageCount?.count ?? 0 : 0;
+  const loadUnread = useCallback(async signal => {
+    const { data } = await api.get("/messaging/unread/", { signal });
+    if (!signal.aborted) setMessageCount({ userId, count: data.unread_messages });
+  }, [userId]);
+  const refreshUnread = usePolling(loadUnread, 15000, Boolean(userId && user?.is_profile_complete));
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
     api
       .get("/auth/me/profile/", { signal: controller.signal })
-      .then(({ data }) => setPhoto(data.photo || ""))
+      .then(({ data }) => { if (!controller.signal.aborted) setAvatar({ userId: user.id, url: data.photo || "" }); })
       .catch(() => {});
     return () => controller.abort();
   }, [user, location.pathname]);
@@ -94,13 +106,14 @@ export default function AppShell() {
       : { to: "/jobs", label: "Explore jobs", icon: Search },
     { to: home + "?tab=proposals", label: client ? "Proposals" : "My proposals", icon: Layers },
     { to: home + "?tab=contracts", label: "Contracts", icon: FileText },
+    { to: "/messages", label: "Messages", icon: MessageCircle },
     { to: "/profile", label: "Profile", icon: UserRound },
     { to: client ? "/client/settings" : "/freelancer/settings", label: "Settings", icon: Settings },
   ];
   const currentPath = `${location.pathname}${location.search}`;
   const proposalPage = location.pathname.startsWith("/proposals/") || location.pathname.endsWith("/proposal/new");
   const activeSection = links.find(
-    ({ to }) => (proposalPage && to === home + "?tab=proposals") || (location.pathname.startsWith("/contracts/") && to === home + "?tab=contracts") || to === currentPath || (to === location.pathname && to !== home),
+    ({ to }) => (proposalPage && to === home + "?tab=proposals") || (location.pathname.startsWith("/contracts/") && to === home + "?tab=contracts") || (to === "/messages" && location.pathname.startsWith("/messages/")) || to === currentPath || (to === location.pathname && to !== home),
   );
   const pageName = activeSection?.label || (
     location.pathname.startsWith("/jobs/") ? "Job details" :
@@ -110,17 +123,20 @@ export default function AppShell() {
   function navLink(to, label, Icon) {
     const active = activeSection?.to === to ||
       (to === "/messages" && location.pathname === to);
+    const count = to === "/messages" ? unread : 0;
     return (
       <Link
         key={to}
         to={to}
-        title={label}
+        title={count ? `${label} (${count} unread)` : label}
+        aria-label={count ? `${label} (${count} unread)` : undefined}
         aria-current={active ? "page" : undefined}
         className={`nav-link ${active ? "active" : ""}`}
         onClick={() => setMenuPath(null)}
       >
         {Icon && <Icon size={21} />}
         <span className="nav-text">{label}</span>
+        {count > 0 && <span className="nav-text message-nav-count" aria-hidden="true">{count}</span>}
       </Link>
     );
   }
@@ -176,7 +192,7 @@ export default function AppShell() {
         >
           <div className="avatar">
             {photo ? (
-              <img src={photo} alt="" onError={() => setPhoto("")} />
+              <img src={photo} alt="" onError={() => setAvatar(null)} />
             ) : (
               <>
                 {user?.first_name?.[0]}
@@ -231,7 +247,9 @@ export default function AppShell() {
             <ThemeSelector />
           </div>
         </header>
-        <RouteContent className="workspace-body" />
+        <MessagingContext.Provider value={{ photo, unread, refreshUnread }}>
+          <RouteContent className="workspace-body" />
+        </MessagingContext.Provider>
       </div>
     </div>
   );
