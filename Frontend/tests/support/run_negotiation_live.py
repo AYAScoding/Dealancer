@@ -139,7 +139,8 @@ def run():
         conflict_run = os.environ.get("DEALANCER_DISPUTE_CONFLICT_TEST") == "1"
         resolution_run = os.environ.get("DEALANCER_RESOLUTION_TEST") == "1"
         messaging_run = os.environ.get("DEALANCER_MESSAGING_TEST") == "1"
-        focused_run = conflict_run or resolution_run or messaging_run
+        notifications_run = os.environ.get("DEALANCER_NOTIFICATION_TEST") == "1"
+        focused_run = conflict_run or resolution_run or messaging_run or notifications_run
         for role in (() if focused_run else ("CLIENT", "FREELANCER")):
             outsider = CustomUser.objects.create_user(email=f"other-{role.lower()}@example.invalid",
                 password=password, role=role, first_name="Other", last_name="Participant", is_verified=True)
@@ -188,6 +189,9 @@ def run():
                         Image.new("RGB", (32, 32), color).save(Path(samples) / f"{role}-avatar.png")
                     env.update(DEALANCER_JOB_ID=str(job.public_id), DEALANCER_SAMPLES=samples)
                     scenario = "messaging participants"
+                elif notifications_run:
+                    env.update(DEALANCER_JOB_ID=str(job.public_id))
+                    scenario = "notification recipients"
                 else:
                     env.update(DEALANCER_SAMPLES=samples, DEALANCER_JOB_ID=str(job.public_id))
                     scenario = "two participants negotiate"
@@ -195,6 +199,8 @@ def run():
                 config_args = ["--config", playwright_config] if playwright_config else []
                 if messaging_run:
                     config_args.extend(["--output", "test-results/messaging-live"])
+                elif notifications_run:
+                    config_args.extend(["--output", "test-results/notifications-live"])
                 subprocess.run([shutil.which("node"), "node_modules/@playwright/test/cli.js", "test", *config_args,
                                 "negotiation-live.spec.js", "--workers=1", "--grep", scenario],
                                cwd=frontend, env=env, check=True)
@@ -213,6 +219,19 @@ def run():
             verify_resolutions(targets, owner, moderator)
             return
         contract = Contract.objects.get(job=job)
+        if notifications_run:
+            from notifications.models import EmailOutbox, Event, Notification
+
+            notifications = Notification.objects.filter(bid=contract.accepted_bid)
+            assert set(notifications.values_list("event_type", "recipient_id")) == {
+                (Event.PROPOSAL_SUBMITTED, owner.pk),
+                (Event.HIRED, worker.pk),
+            }
+            assert not notifications.filter(read_at__isnull=True).exists()
+            assert list(EmailOutbox.objects.filter(notification__in=notifications).values_list("state", flat=True)) == ["PENDING"]
+            assert not getattr(mail, "outbox", [])
+            print("Verified both recipient notifications were marked read and hiring email stayed pending.")
+            return
         if messaging_run:
             conversation = contract.accepted_bid.conversation
             assert contract.status == conversation.bid.job.status == "CANCELLED"

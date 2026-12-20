@@ -58,6 +58,24 @@ If `messaging.0001_initial` is unchecked and the plan is the expected additive m
 
 If the migration is already checked but the backend was started before messaging was added, restart Django with the same command. With the current server, unauthenticated GET requests to `/api/conversations/` and `/api/messaging/unread/` return JSON 401. A Django route 404 on both paths indicates that the running process does not have the current URLs. An authenticated 404 on the conversation lookup for a proposal can be expected before its first message. The existing Vite process can stay running if it targets `http://localhost:8000/api`.
 
+### Local notification setup
+
+The disposable browser runner applies the notification migration automatically. For manual development, inspect the existing database from `Backend/core` before applying a pending migration.
+
+```powershell
+..\env\Scripts\python.exe -B manage.py showmigrations notifications --settings=core.local_dev_settings
+..\env\Scripts\python.exe -B manage.py migrate --plan --settings=core.local_dev_settings
+```
+
+With the expected additive notification migration pending, stop the existing Dealancer Django process and apply it, then start one current backend process.
+
+```powershell
+..\env\Scripts\python.exe -B manage.py migrate notifications --noinput --settings=core.local_dev_settings
+..\env\Scripts\python.exe -X utf8 -B manage.py runserver localhost:8000 --noreload --settings=core.local_dev_settings
+```
+
+If the migration is already applied, restart any stale `--noreload` server. A Django route 404 on `/api/notifications/?page=1` or `/api/notifications/unread/` indicates an outdated listener. The current unauthenticated endpoint returns JSON 401. A freshly migrated database can legitimately have empty notification history because the migration does not backfill old events. In-app notifications do not require a Celery worker, Beat or SMTP.
+
 ### Local registration and email
 
 Client and freelancer registration work against the fresh development database. Each account needs its own email address, email verification and profile completion before marketplace access. Existing role and onboarding checks remain enforced.

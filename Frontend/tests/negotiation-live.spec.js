@@ -28,6 +28,43 @@ async function openParticipant(browser, email, start) {
   return page;
 }
 
+test("notification recipients see real proposal and hire events and open their workspaces", async ({ browser }) => {
+  test.skip(process.env.DEALANCER_NOTIFICATION_TEST !== "1", "Use the focused notification runner.");
+  test.setTimeout(60000);
+  const client = await openParticipant(browser, "client@example.invalid", "/client/dashboard");
+  const freelancer = await openParticipant(browser, "freelancer@example.invalid", "/freelancer/dashboard");
+  const post = async (page, path, data) => {
+    const token = await page.evaluate(() => localStorage.getItem("accessToken"));
+    return page.request.post(api + path, { headers: { Authorization: `Bearer ${token}` }, data });
+  };
+  const submitted = await post(freelancer, "/bids/", {
+    job: process.env.DEALANCER_JOB_ID, cover_letter: "Prepare a design handoff.", proposed_amount: "300.00", estimated_days: 8,
+  });
+  expect(submitted.status()).toBe(201);
+  const bid = (await submitted.json()).id;
+
+  async function openUpdate(page, title, path) {
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button", { name: "Notifications (1 unread)", exact: true }).click();
+    const link = page.getByRole("region", { name: "Notifications", exact: true }).getByRole("link", { name: new RegExp(title) });
+    await expect(link).toHaveAttribute("href", path);
+    const saved = page.waitForResponse(response => response.request().method() === "POST"
+      && response.url().includes("/api/notifications/") && response.url().endsWith("/read/"));
+    await link.click();
+    expect((await saved).status()).toBe(200);
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+    await page.goto("/notifications?unread=true");
+    await expect(page.getByText("You’re all caught up")).toBeVisible();
+  }
+
+  await openUpdate(client, "New proposal", `/proposals/${bid}`);
+  const hired = await post(client, `/bids/${bid}/accept/`, {});
+  expect(hired.status()).toBe(200);
+  await openUpdate(freelancer, "Proposal accepted", /\/contracts\/[0-9a-f-]+$/);
+});
+
 test("messaging participants keep one conversation through hiring and closure", async ({ browser }) => {
   test.skip(process.env.DEALANCER_MESSAGING_TEST !== "1", "Use the focused messaging runner.");
   test.setTimeout(90000);

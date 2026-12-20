@@ -106,6 +106,10 @@ The protected workspace uses server-side inbox and thread search, bounded histor
 
 The focused thread polls for messages after its most recent UUID about every five seconds. The inbox and sidebar counts poll about every 15 seconds. Polling pauses while hidden or offline and refreshes on return. The shared Axios client coordinates same-session refresh and replays at most one rejected request with the original payload. Separate browser tabs do not share the in-flight refresh.
 
-The Notifications placeholder remains. Phase 3.3 covers the top-right bell, recent popover, history and backend delivery.
+The shared top bar exposes a Notifications bell for profile-complete participants. Its popover previews the five newest entries. Each row can be marked read separately, and opening a linked entry also marks it read. Opening the popover alone leaves all entries unread. History at `/notifications` supports All and Unread filters with server pagination. Notification counts and chat counts remain separate. The current API provides no mark-all action.
+
+Typed notification targets use existing workspace routes for proposals, negotiation history, contracts, milestones, cancellation requests and disputes. Older negotiation rounds and cancellation records remain available through the destination workspace's history controls. Unknown links show an unavailable message.
+
+For notification UI checks on Windows, run `npm.cmd run test:ui -- --config=playwright.recovery.config.js tests/notifications.spec.js` from `Frontend`. The isolated PostgreSQL browser runner also accepts `DEALANCER_NOTIFICATION_TEST=1` to verify proposal and hiring notifications, deep links and persisted read state with synthetic accounts and email held in the outbox.
 
 For the mocked checks on the recovered Windows setup, run `npm.cmd run test:ui -- --config=playwright.recovery.config.js tests/messaging.spec.js --workers=2 --output=test-results/messaging` from `Frontend`. It captures light and dark desktop and mobile screenshots. For the live check, set `DEALANCER_MESSAGING_TEST=1`, `DEALANCER_PLAYWRIGHT_CONFIG=playwright.recovery.config.js` and `DJANGO_SETTINGS_MODULE=core.recovery_settings`, then use the existing isolated PostgreSQL browser runner above. The runner verifies the persisted thread, read cursor and closure with synthetic participants and in-memory email.

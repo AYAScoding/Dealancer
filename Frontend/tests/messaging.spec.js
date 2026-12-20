@@ -59,6 +59,7 @@ async function setup(page, options = {}) {
       first_name: isClient ? "Alex" : "Jordan", last_name: isClient ? "Morgan" : "Lee", is_profile_complete: true });
     if (path === "/api/auth/me/profile/") return send({ photo: isClient ? "/fixture-avatar.svg" : null });
     if (path === "/api/messaging/unread/") return send({ unread_messages: data.unread, unread_conversations: data.unread ? 1 : 0 });
+    if (path === "/api/notifications/unread/") return send({ unread_count: 0 });
     if (path === inbox) {
       if (url.searchParams.has("q")) return send({ results: url.searchParams.get("q").includes("Thursday") ? [summary()] : [] });
       if (url.searchParams.get("page") === "2") return send({ results: [{ ...rows[0], job_title: "Second page project" }], previous: "?page=1" });

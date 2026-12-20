@@ -20,6 +20,7 @@ import ThemeSelector from "./ThemeSelector";
 import api from "../services/api";
 import usePolling from "../services/usePolling";
 import { MessagingContext } from "../context/MessagingContext";
+import { NotificationBell, NotificationProvider } from "./Notifications";
 
 export default function AppShell() {
   const { user, logout } = useContext(AuthContext);
@@ -118,6 +119,7 @@ export default function AppShell() {
   const pageName = activeSection?.label || (
     location.pathname.startsWith("/jobs/") ? "Job details" :
     location.pathname === "/profile" ? "My profile" :
+    location.pathname === "/notifications" ? "Notifications" :
     location.pathname === "/messages" ? "Messages" : "Home"
   );
   function navLink(to, label, Icon) {
@@ -140,6 +142,36 @@ export default function AppShell() {
       </Link>
     );
   }
+  const canViewNotifications = Boolean(userId && user?.is_profile_complete);
+  const mainContent = <>
+    <header className="workspace-topbar">
+      <div className="topbar-leading">
+        <button
+          className="mobile-menu icon-button"
+          ref={menuButtonRef}
+          onClick={() => {
+            setCollapsed(false);
+            setMenuPath(location.pathname);
+          }}
+          aria-label="Open navigation"
+          aria-expanded={open}
+          aria-controls="workspace-navigation"
+        >
+          <Menu size={21} />
+        </button>
+        <span>Workspace</span>
+        <span className="breadcrumb-slash">/</span>
+        <strong>{pageName}</strong>
+      </div>
+      <div className="topbar-actions">
+        <ThemeSelector />
+        {canViewNotifications && <NotificationBell key={location.key} />}
+      </div>
+    </header>
+    <MessagingContext.Provider value={{ photo, unread, refreshUnread }}>
+      <RouteContent className="workspace-body" />
+    </MessagingContext.Provider>
+  </>;
   return (
     <div className={`workspace client-shell ${collapsed ? "nav-collapsed" : ""}`}>
       {open && (
@@ -224,32 +256,7 @@ export default function AppShell() {
         </div>
       </aside>
       <div className="workspace-main" inert={open}>
-        <header className="workspace-topbar">
-          <div className="topbar-leading">
-            <button
-              className="mobile-menu icon-button"
-              ref={menuButtonRef}
-              onClick={() => {
-                setCollapsed(false);
-                setMenuPath(location.pathname);
-              }}
-              aria-label="Open navigation"
-              aria-expanded={open}
-              aria-controls="workspace-navigation"
-            >
-              <Menu size={21} />
-            </button>
-            <span>Workspace</span>
-            <span className="breadcrumb-slash">/</span>
-            <strong>{pageName}</strong>
-          </div>
-          <div className="topbar-actions">
-            <ThemeSelector />
-          </div>
-        </header>
-        <MessagingContext.Provider value={{ photo, unread, refreshUnread }}>
-          <RouteContent className="workspace-body" />
-        </MessagingContext.Provider>
+        {canViewNotifications ? <NotificationProvider key={userId}>{mainContent}</NotificationProvider> : mainContent}
       </div>
     </div>
   );
