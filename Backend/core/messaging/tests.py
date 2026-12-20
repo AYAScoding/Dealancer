@@ -43,8 +43,7 @@ class MessagingFixtures(MarketplaceFixtures):
         return f'{INBOX}{result.data["conversation"]["id"]}/', result.data["message"]
 
     def hire_contract(self):
-        with patch("jobs.services.send_hiring_emails.delay"):
-            result = self.hire()
+        result = self.hire()
         self.assertEqual(result.status_code, 200)
         return Contract.objects.get(job=self.job)
 

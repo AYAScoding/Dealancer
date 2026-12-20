@@ -5,6 +5,7 @@ from .models import Job, Bid
 
 @shared_task
 def send_hiring_emails(job_id, accepted_bid_id):
+    """Compatibility handler for already queued legacy work. New hires use the outbox."""
     try:
         job = Job.objects.get(id=job_id)
         accepted_bid = Bid.objects.get(id=accepted_bid_id)

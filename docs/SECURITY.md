@@ -63,9 +63,10 @@ The service rechecks permission, nonparticipation and state under the shared job
 
 ## Phase 3 messaging and notification access
 
-Messaging authorization, public identity, and read-state isolation are implemented in the backend. Notification and email outbox controls are pending.
+Messaging and notification authorization, public identity, and read-state isolation are implemented in the backend.
 
 - Require an authenticated, active, verified account with a complete profile for every messaging operation, including history, search, lists, unread counts and read acknowledgements. Apply the gate in DRF and preserve the frontend profile gate.
 - Scope conversation access to the job owner and bidding freelancer. Scope messages and cursor targets through the authorized conversation, and scope notifications through their recipient. Staff and dispute moderation do not grant chat access. Return 404 for unrelated or hidden resources. Public UUIDv4 identifiers are unique and immutable. They identify resources without authorizing access. Never expose internal database IDs.
 - Derive sender, participants and recipient from stored relationships and the authenticated user. Validate message text and render it with React escaping. Keep private content out of logs and email summaries. Expose only the caller's unread state. Keep outbox rows and sensitive delivery data out of participant APIs and log sanitized failure codes.
 - During security acceptance, check foreign and mismatched UUIDs across reads, writes, search and counts, verify profile gates, and test message retries and terminal lifecycle races on PostgreSQL.
+- Marketplace email contains a generic outcome and excludes cancellation reasons, dispute evidence and private message text. Only the scoped notification API can mark recipient entries read. Delivery snapshots are private. The operator status command exposes aggregates and sanitized failure categories, without addresses or email contents.

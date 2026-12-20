@@ -17,7 +17,7 @@ These are intended invariants for future changes, not claims that all legacy cod
 - States: jobs `OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`; bids `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`; contracts `ACTIVE`, `COMPLETED`, `CANCELLED`. Terminal records must not silently reopen.
 - Hiring must atomically accept the selected pending bid, reject other pending bids, move the job to `IN_PROGRESS` and create exactly one matching contract at the accepted amount. Lock and recheck competing rows inside `transaction.atomic()` using `select_for_update()`; return a controlled conflict for stale requests. An atomic block or `get_or_create()` alone does not ensure competing hires are safe.
 - Keep linked job/contract transitions consistent within one transaction. An active contract can be cancelled by mutual consent or an independent moderator's dispute ruling. Only approval of the last outstanding milestone completes a contract and its job.
-- A queue failure must not report a committed hire as failed. The current hiring email task is queued after commit. Phase 3 will persist in-app notifications and email intent inside the marketplace transaction, with email dispatched asynchronously after commit.
+- A queue failure must not report a committed hire as failed. In-app notifications and email intent are persisted inside the marketplace transaction. Email dispatch runs asynchronously after commit.
 - Keep database uniqueness and foreign keys as well as serializer checks. Add constraints/migrations with focused tests and assess existing rows first. Use historical models in data migrations and plan rollback/data preservation. Review cascades before deleting users/jobs/bids linked to contracts; do not erase marketplace history to clear a constraint.
 
 ## Proposal versions and direct hire
@@ -90,7 +90,7 @@ The ruling records the actual moderator as reviewer. A previously reviewed versi
 
 ## Phase 3 messaging and notification rules
 
-Messaging is implemented in the backend and frontend. Persistent notifications and the critical-email outbox are pending.
+Messaging, persistent notifications and the critical-email outbox are implemented. The notification frontend is pending.
 
 - One private conversation per Bid survives proposal revisions and hiring. On an open, unhired job, only the client may initiate after proposal submission while the bid is pending. Either participant may initiate for the matching accepted bid on an active contract with an in-progress job. The first message and conversation commit together. Both participants may send once initiated while eligible, including during pending cancellation and active disputes.
 - Rejected and withdrawn proposals, cancelled jobs (even with pending bids), and completed or cancelled contracts retain read-only message history. A hire through a different bid grants no messaging rights on competing bids. Participants may still update their own read state for existing history.

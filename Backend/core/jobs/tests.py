@@ -7,6 +7,7 @@ from django.http import Http404
 from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
 
+from notifications.models import EmailOutbox, Event, Notification
 from users.models import CustomUser, Skill, SkillCategory
 from .models import Bid, Contract, Job
 from .services import accept_bid
@@ -75,12 +76,12 @@ class MarketplaceFixtures:
 
 class MarketplaceTests(MarketplaceFixtures, TestCase):
     def test_hire_and_repeat(self):
-        with patch("jobs.services.send_hiring_emails.delay") as notify:
+        with patch("jobs.tasks.send_hiring_emails.delay") as notify:
             with self.captureOnCommitCallbacks(execute=True):
                 self.assertEqual(self.hire().status_code, 200)
-                notify.assert_not_called()
                 self.assertEqual(self.hire().status_code, 409)
-            notify.assert_called_once_with(self.job.pk, self.bid.pk)
+            notify.assert_not_called()
+        self.assertEqual(EmailOutbox.objects.count(), 2)
         self.assert_hired(self.bid)
 
     def test_unauthorized_hire(self):
@@ -89,10 +90,11 @@ class MarketplaceTests(MarketplaceFixtures, TestCase):
             self.assertEqual(self.hire().status_code, expected)
         self.assertFalse(Contract.objects.exists())
 
-    def test_notification_failure_preserves_hire(self):
-        with patch("jobs.services.send_hiring_emails.delay", side_effect=RuntimeError("offline")):
-            with self.assertLogs("django", level="ERROR"), self.captureOnCommitCallbacks(execute=True):
-                self.assertEqual(self.hire().status_code, 200)
+    def test_broker_failure_does_not_affect_hire(self):
+        with patch("celery.app.task.Task.apply_async", side_effect=RuntimeError("broker offline")) as publish:
+            self.assertEqual(self.hire().status_code, 200)
+        publish.assert_not_called()
+        self.assertEqual(EmailOutbox.objects.filter(state="PENDING").count(), 2)
         self.assert_hired(self.bid)
 
     def test_bid_creation_and_closed_job(self):
@@ -201,11 +203,12 @@ class ConcurrentHiringTests(MarketplaceFixtures, TransactionTestCase):
             finally:
                 connections.close_all()
 
-        with patch("jobs.services.send_hiring_emails.delay") as notify, ThreadPoolExecutor(2) as pool:
+        with ThreadPoolExecutor(2) as pool:
             outcomes = list(pool.map(compete, [self.bid, self.rival]))
         codes, pids = zip(*outcomes)
         self.assertCountEqual(codes, [200, 409])
         self.assertNotEqual(*pids)
         winner = [self.bid, self.rival][codes.index(200)]
         self.assert_hired(winner)
-        notify.assert_called_once_with(self.job.pk, winner.pk)
+        self.assertEqual(Notification.objects.get(event_type=Event.HIRED).bid_id, winner.pk)
+        self.assertEqual(EmailOutbox.objects.count(), 2)

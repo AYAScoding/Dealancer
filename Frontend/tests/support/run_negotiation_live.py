@@ -245,8 +245,12 @@ def run():
             assert second.submissions.get(version=1).review.decision == "APPROVE"
         assert contract.hired_version.number == 4 and contract.amount == 300
         assert list(NegotiationRequest.objects.order_by("id").values_list("state", flat=True)) == ["SUPERSEDED", "AGREED"]
-        assert [msg.to for msg in mail.outbox] == [[worker.email]]
-        print("Verified pinned version 4, two rounds and one in-memory hiring email.")
+        from notifications.models import EmailOutbox, Event
+
+        hiring_intents = EmailOutbox.objects.filter(notification__contract=contract, notification__event_type=Event.HIRED)
+        assert list(hiring_intents.values_list("to_email", "state")) == [(worker.email, "PENDING")]
+        assert not getattr(mail, "outbox", [])
+        print("Verified pinned version 4, two rounds and one pending hiring email intent.")
     finally:
         connections.close_all()
         assert connection.settings_dict["NAME"] == isolated and isolated != original

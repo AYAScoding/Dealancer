@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "jobs",
     "contracts",
     "messaging",
+    "notifications",
     "django_filters"
 ]
 
@@ -202,6 +203,9 @@ CELERY_ACCEPT_CONTENT = ['application/json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULE = {
+    "drain-marketplace-email": {"task": "notifications.tasks.drain_email_outbox", "schedule": 30.0},
+}
 
 
 MEDIA_URL = "/media/"

@@ -7,6 +7,8 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
 from jobs.services import MarketplaceConflict, lock_job
+from jobs.models import Contract
+from notifications.events import Event, other_participant, record_contract
 from .cancellations import cancel_locked, locked_contract, obsolete_pending, require_active, require_in_progress
 from .deliveries import require_current, review_locked
 from .models import ContractActivity, Dispute, DisputeAttachment
@@ -51,6 +53,8 @@ def open_dispute(actor, parent, *, reason, description, milestone_id=None, cance
     contract.activities.create(actor=actor, kind=Kind.DISPUTE_OPENED, dispute=dispute)
     if pending:
         obsolete_pending(contract, actor)
+    record_contract(Event.DISPUTE_OPENED, f"dispute:{dispute.public_id}:opened", contract,
+                    (other_participant(contract, actor),), dispute=dispute)
     return dispute
 
 
@@ -81,6 +85,8 @@ def add_statement(actor, parent, *, text, files):
             ])
             dispute.contract.activities.create(actor=actor, kind=Kind.DISPUTE_STATEMENT,
                                                dispute=dispute, statement=statement)
+            record_contract(Event.DISPUTE_EVIDENCE_ADDED, f"statement:{statement.public_id}:added", dispute.contract,
+                            (other_participant(dispute.contract, actor),), dispute=dispute)
         return statement
     except Exception:
         discard_uploads(stored)
@@ -98,6 +104,8 @@ def start_review(actor, parent):
     dispute.review_started_at = timezone.now()
     dispute.save(update_fields=["status", "reviewed_by", "review_started_at"])
     dispute.contract.activities.create(actor=actor, kind=Kind.DISPUTE_REVIEW, dispute=dispute)
+    record_contract(Event.DISPUTE_UNDER_REVIEW, f"dispute:{dispute.public_id}:under-review", dispute.contract,
+                    dispute=dispute)
     return dispute
 
 
@@ -128,10 +136,12 @@ def resolve_dispute(actor, parent, *, resolution, explanation, submission_id=Non
     dispute.save(update_fields=["status", "resolution", "explanation", "resolved_by", "resolved_at"])
     contract.activities.create(actor=actor, kind=Kind.DISPUTE_RESOLVED, dispute=dispute)
     if resolution == Resolution.CANCEL:
-        cancel_locked(job, contract)
+        cancel_locked(job, contract, dispute=dispute)
         contract.activities.create(actor=actor, kind=Kind.CANCELLED, dispute=dispute)
     elif resolution in (Resolution.APPROVE_SUBMISSION, Resolution.REQUIRE_REVISION):
         decision = "APPROVE" if resolution == Resolution.APPROVE_SUBMISSION else "REQUEST_REVISION"
         review_locked(actor, job, contract, dispute.milestone, submission, version, decision, explanation,
                       dispute=dispute)
+    record_contract(Event.DISPUTE_RESOLVED, f"dispute:{dispute.public_id}:resolved", contract,
+                    dispute=dispute, dispute_closed_contract=contract.status != Contract.Status.ACTIVE)
     return dispute

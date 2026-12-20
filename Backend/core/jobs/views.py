@@ -24,6 +24,7 @@ from .permissions import IsClientOrReadOnly, IsJobOwner, IsFreelancerBidOwner
 from .filters import JobFilter
 from users.permissions import IsProfileComplete, IsFreelancer
 from .services import close_negotiations, MarketplaceConflict, accept_bid, lock_job, transition_job
+from notifications.events import Event, record
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -134,7 +135,8 @@ class BidViewSet(PublicResourceLookup, viewsets.ModelViewSet):
         job = lock_job(serializer.validated_data["job"].pk)
         if job.status != Job.Status.OPEN or job.bids.filter(freelancer=self.request.user).exists():
             raise MarketplaceConflict("This job cannot accept this proposal.")
-        serializer.save(job=job)
+        bid = serializer.save(job=job)
+        record(Event.PROPOSAL_SUBMITTED, f"bid:{bid.public_id}:submitted", bid, (job.client,))
 
     def get_object(self):
         bid = super().get_object()

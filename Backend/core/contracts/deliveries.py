@@ -5,6 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from jobs.models import Contract, Job
 from jobs.services import MarketplaceConflict, lock_job
+from notifications.events import Event, record_contract
 from .cancellations import obsolete_pending, require_active
 from .models import ContractActivity, ContractMilestone, SubmissionAttachment, SubmissionReview
 from .storage import discard_uploads, save_uploads
@@ -50,6 +51,9 @@ def submit(actor, parent, milestone_id, *, description, links, files, previous_s
             milestone.save(update_fields=["status"])
             contract.activities.create(actor=actor, submission=submission,
                                        kind="RESUBMITTED" if latest else "SUBMITTED")
+            event = Event.MILESTONE_RESUBMITTED if latest else Event.MILESTONE_SUBMITTED
+            record_contract(event, f"submission:{submission.public_id}:submitted", contract, (contract.client,),
+                            milestone=milestone)
         return submission
     except Exception:
         discard_uploads(stored)
@@ -71,6 +75,9 @@ def review_locked(actor, job, contract, milestone, submission, version, decision
     milestone.status = ContractMilestone.Status.APPROVED if approved else ContractMilestone.Status.REVISION_REQUESTED
     milestone.save(update_fields=["status"])
     contract.activities.create(actor=actor, submission=submission, kind=milestone.status, dispute=dispute)
+    event = Event.MILESTONE_APPROVED if approved else Event.MILESTONE_REVISION_REQUESTED
+    record_contract(event, f"submission:{submission.public_id}:reviewed", contract, (contract.freelancer,),
+                    milestone=milestone, dispute=dispute)
     if approved and not contract.execution_milestones.exclude(status="APPROVED").exists():
         if contract.execution_milestones.count() != contract.hired_version.milestones.count():
             raise MarketplaceConflict("The execution plan is incomplete.")
@@ -80,6 +87,8 @@ def review_locked(actor, job, contract, milestone, submission, version, decision
         job.save(update_fields=["status", "updated_at"])
         obsolete_pending(contract, actor)
         contract.activities.create(actor=actor, kind=ContractActivity.Kind.COMPLETED, dispute=dispute)
+        record_contract(Event.CONTRACT_COMPLETED, f"contract:{contract.public_id}:closed", contract,
+                        dispute=dispute, dispute_closed_contract=dispute is not None)
     return result
 
 

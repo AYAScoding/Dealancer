@@ -39,8 +39,7 @@ class DeliveryFixtures(MarketplaceFixtures):
         override = override_settings(STORAGES=storage)
         override.enable()
         self.addCleanup(override.disable)
-        with patch("jobs.services.send_hiring_emails.delay"):
-            self.assertEqual(self.hire().status_code, 200)
+        self.assertEqual(self.hire().status_code, 200)
         self.contract = Contract.objects.get()
         self.milestone = self.contract.execution_milestones.get()
         self.base = f"/api/contracts/{self.contract.public_id}/"

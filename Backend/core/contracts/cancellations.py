@@ -6,6 +6,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from jobs.models import Contract, Job
 from jobs.services import MarketplaceConflict, lock_job
+from notifications.events import Event, other_participant, record_contract
 from .models import CancellationRequest, ContractActivity, ContractMilestone
 
 
@@ -40,6 +41,8 @@ def request_cancellation(actor, parent, *, reason):
         raise MarketplaceConflict("This contract already has a pending cancellation request.")
     item = contract.cancellation_requests.create(requester=actor, reason=reason)
     contract.activities.create(actor=actor, kind=Kind.CANCELLATION_REQUESTED, cancellation_request=item)
+    record_contract(Event.CANCELLATION_REQUESTED, f"cancellation:{item.public_id}:requested", contract,
+                    (other_participant(contract, actor),), cancellation_request=item)
     return item
 
 
@@ -71,15 +74,19 @@ def respond(actor, parent, request_id, *, decision, comment=""):
             kind = Kind.CANCELLATION_DECLINED
         elif decision == "APPROVE":
             resolve(item, Status.APPROVED, actor, comment)
-            cancel_locked(job, contract)
+            cancel_locked(job, contract, cancellation_request=item)
             kind = Kind.CANCELLED
         else:
             raise ValueError("Unknown cancellation decision.")
     contract.activities.create(actor=actor, kind=kind, cancellation_request=item)
+    if decision in ("WITHDRAW", "DECLINE"):
+        event = Event.CANCELLATION_WITHDRAWN if decision == "WITHDRAW" else Event.CANCELLATION_DECLINED
+        record_contract(event, f"cancellation:{item.public_id}:{item.status.lower()}", contract,
+                        (other_participant(contract, actor),), cancellation_request=item)
     return item
 
 
-def cancel_locked(job, contract):
+def cancel_locked(job, contract, *, cancellation_request=None, dispute=None):
     """Caller holds the job lock and has recorded mutual consent or a moderator decision."""
     contract.status = Contract.Status.CANCELLED
     contract.save(update_fields=["status", "updated_at"])
@@ -89,6 +96,9 @@ def cancel_locked(job, contract):
         ContractMilestone.Status.OPEN, ContractMilestone.Status.SUBMITTED,
         ContractMilestone.Status.REVISION_REQUESTED,
     ]).update(status=ContractMilestone.Status.CANCELLED_WITH_CONTRACT)
+    record_contract(Event.CONTRACT_CANCELLED, f"contract:{contract.public_id}:closed", contract,
+                    cancellation_request=cancellation_request, dispute=dispute,
+                    dispute_closed_contract=dispute is not None)
 
 
 def obsolete_pending(contract, actor):

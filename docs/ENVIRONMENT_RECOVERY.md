@@ -81,7 +81,7 @@ The local settings redact verification credentials from Django request logs. The
 - The temporary accounts and only their test messages were removed. User accounts and restored uploads were not modified. The servers were left running for manual use.
 - The inbox reader's MIME decoding and private output were checked with a synthetic local message. The test did not open Notepad or print its message contents.
 
-Registration, verification, password-reset messaging and local task logic can be exercised now. Real Redis publication, independent worker execution, broker persistence/retries and Redis result retrieval remain unavailable. Hiring emails run synchronously into the local mailbox in this mode; that is a development substitute, not proof of queue/worker integration. No worker should be started with the local in-memory broker.
+Registration, verification and password-reset mail can be checked in the local mailbox. Phase 3.3 hiring writes a pending outbox record with the marketplace operation. Eager tasks do not start the periodic drain. Use the isolated PostgreSQL tests for delivery and retry checks. Do not start a worker with the local in-memory broker. Real Redis publication, worker consumption and scheduler recovery require separate verification.
 
 ## Explicit verification settings
 

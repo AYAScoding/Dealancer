@@ -2,13 +2,13 @@
 
 The Phase 2 release tag `v0.2.0` points to the merge `d7edaaf`. The current `main` baseline is `e80dabc` (environment recovery), and `feature/messaging-notifications` starts from that baseline. [Phase 2 acceptance record](#phase-25d3c-final-acceptance)
 
-Phase 3.1 is complete through architecture approval, documentation and local branch preparation. The Phase 3.2 messaging backend and frontend are implemented for review. Notification work remains pending. See the [business rules](docs/BUSINESS_RULES.md#phase-3-messaging-and-notification-rules), [messaging API](docs/ARCHITECTURE.md#messaging-api), and [frontend notes](Frontend/UI-NOTES.md#phase-3-messaging-and-notifications).
+Phase 3.1 is complete. Phase 3.2 messaging is accepted at `11dedd7c`. The Phase 3.3 notification API and transactional email outbox are implemented for review. The notification frontend is pending. See the [business rules](docs/BUSINESS_RULES.md#phase-3-messaging-and-notification-rules), [notification API and hiring cutover](docs/ARCHITECTURE.md#notification-api-and-email-delivery), and [frontend notes](Frontend/UI-NOTES.md#phase-3-messaging-and-notifications).
 
 | Stage | Scope | Status |
 | --- | --- | --- |
 | 3.1 | Architecture, documentation and branch preparation | Complete |
-| 3.2 | Messaging backend and frontend | Ready for review |
-| 3.3 | Notifications backend, email outbox and frontend | Pending |
+| 3.2 | Messaging backend and frontend | Complete |
+| 3.3 | Notifications backend, email outbox and frontend | Backend and outbox ready for review |
 | 3.4 | Integration, security acceptance and merge | Pending |
 
 **Phase 3.2 backend verification.** All 63 targeted messaging and marketplace regression tests passed on disposable PostgreSQL, including concurrent initiation and both send-versus-final-approval lock orders. Django checks passed and the migration dry run found no drift. OpenAPI validation completed with existing account serializer and marketplace schema diagnostics. The new migration was exercised on the disposable database.
@@ -16,6 +16,8 @@ Phase 3.1 is complete through architecture approval, documentation and local bra
 **Phase 3.2 frontend verification.** The Chrome production-preview run passed all 44 mocked messaging, workspace and account checks. The focused live browser scenario passed with synthetic participants on disposable PostgreSQL, preserving one conversation through hiring and cancellation and verifying three messages and the read cursor. The production build retained its existing chunk-size warning. [Frontend notes](Frontend/UI-NOTES.md#phase-3-messaging-and-notifications)
 
 **Counterpart avatars.** All 15 messaging backend tests passed on disposable PostgreSQL. The live Chrome scenario passed with two distinct profile-photo uploads, initials before upload, and verified image loading in the inbox, header and message history after reload in light and dark themes. No migration was needed.
+
+**Phase 3.3 backend verification.** All 114 notification, messaging, jobs and contract tests passed on disposable PostgreSQL. The focused notification suite also passed all 17 tests. Django checks and migration drift checks passed. One live Chrome negotiation and hiring workflow passed on disposable PostgreSQL and verified a pending hiring email intent without sending it. Redis was unreachable, so real broker, worker and scheduler recovery remain unverified.
 
 **Environment recovery and frontend baseline.** Python, Node/npm and PostgreSQL are operational. The accepted backend checkpoint passed all 99 tests and the disposable PostgreSQL browser workflow with in-memory email/tasks. The binary proposal stylesheet is now recovered from an intact Git object, with only two small UI blocks reconstructed. Production build and ESLint passed. The fresh production-preview Chrome regression run passed all 39 mocked tests, with six expected integration exclusions. Navigation passed ten focused repetitions; an intermittent development startup timeout remains unconfirmed. Redis, WSL and Celery worker recovery remain deferred. The recovery commit preserved normal application settings, marketplace business logic and participant workflows. [Recovery provenance, screenshots, verification and limitations](docs/ENVIRONMENT_RECOVERY.md)
 

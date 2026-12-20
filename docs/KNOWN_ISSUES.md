@@ -88,6 +88,6 @@ Participants can open disputes, submit evidence and read decisions in Contract s
 
 ## Phase 3 readiness
 
-- Messaging uses the implemented REST API. The Notifications page remains a placeholder. Notification persistence and the email outbox are pending.
-- The current hiring task has no durable outbox. Real Redis, independent Celery worker and scheduler recovery must be verified during Phase 3 acceptance. Eager tasks and local email capture cover local logic only. [Environment recovery](ENVIRONMENT_RECOVERY.md)
-- Polling shares token refresh within a browser tab. Outbox retry and claim recovery remain Phase 3 acceptance work. SMTP cannot guarantee exactly-once delivery, even with unique email intent in PostgreSQL.
+- Messaging uses the implemented REST API. The notification API and outbox are implemented. The Notifications page remains a placeholder.
+- Redis, an independent Celery worker and the Beat scheduler still require an operational recovery check. The local eager settings do not exercise those processes. Review the [hiring cutover](ARCHITECTURE.md#notification-api-and-email-delivery) before deploying the new writer. [Environment recovery](ENVIRONMENT_RECOVERY.md)
+- Polling shares token refresh within a browser tab. SMTP cannot guarantee exactly-once delivery, even with unique email intent in PostgreSQL.
