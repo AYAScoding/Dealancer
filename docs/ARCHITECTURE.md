@@ -36,7 +36,7 @@ For the restored Windows machine, use the explicit no-email/no-Redis verificatio
 
 Use Python 3.13 (the verified local version) and a virtual environment. From `Backend/core`, run `python -m pip install -r requirements.txt`. The local PostgreSQL server must match the database configuration in `core/settings.py`. Django's test runner needs a local database role with permission to create a disposable test database.
 
-Supply `FRONTEND_URL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL` through the local environment or an untracked `Backend/core/.env`. For hiring notifications, run a Redis server at the configured broker address and a Celery worker. The `celery[redis]` package extra installs the compatible Python Redis client. For local single-process development, start the worker from `Backend/core` with `python -m celery -A core worker --pool=solo`.
+Supply `FRONTEND_URL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL` through the local environment or an untracked `Backend/core/.env`. Marketplace email delivery needs a Redis broker, Celery worker and one Beat scheduler. For local single-process development, start separate processes from `Backend/core` with `python -m celery -A core worker --pool=solo` and `python -m celery -A core beat`. Use a file or in-memory email backend for synthetic tests. See the [hiring cutover](#notification-api-and-email-delivery) before enabling a worker on an existing environment.
 
 For existing databases, rehearse schema changes on a separate local copy before upgrading. Run the audit using code matching the installed schema. Apply migrations with `python manage.py migrate`, check the resulting data with `python manage.py audit_marketplace`, and run the backend suite with `python manage.py test`. Marketplace admin pages allow inspection. The API services own lifecycle changes.
 
@@ -127,3 +127,51 @@ Migration contracts.0004_disputes adds no historical disputes. It extends the ex
 ## Contract workspace navigation
 
 The shared participant workspace has Milestones, Agreement, Activity and Contract support sections. Contract support separates Cancellation and Disputes using a URL section parameter. Existing request and case UUID links select the corresponding section and record. An unresolved dispute shows a workspace-wide freeze notice linking to the active case. Participant actions use the existing scoped APIs. Moderator decisions remain available through the permission-controlled API.
+
+## Phase 3 messaging and notifications
+
+The [business rules](BUSINESS_RULES.md#phase-3-messaging-and-notification-rules) are approved. Messaging is implemented. The notifications API, email outbox and notification frontend are implemented. See the [roadmap](../PROJECT_STATUS.md) for stage boundaries.
+
+- Add small `messaging` and `notifications` Django apps to the existing monolith with additive migrations and no historical backfill. Store conversations with a database-unique Bid FK, messages with per-conversation ordering, recipient notifications, and an email outbox linked one-to-one to the notification selected for delivery. Conversation and message public identifiers follow the existing immutable UUIDv4 convention. Internal keys are for database joins.
+- Scope the parent before lookup. For first-message creation and sends, enter an atomic transaction, lock the job first, reload the bid and matching contract, and revalidate eligibility before locking or creating the conversation. Commit the first message with its conversation. Enforce message sequence uniqueness and unique client message keys per conversation and sender. An identical replay can return the already committed message after closure. A new key cannot insert after closure, and reuse with different content conflicts.
+- Use bounded inbox and history pages and seek pagination for message history and incremental polling. Scope search to the participant. A read acknowledgement resolves its message through the conversation and advances the caller's cursor monotonically. Reads never advance cursors implicitly. Cursor writes take only the conversation lock and never acquire the job lock afterward.
+- Emit recipient notifications and critical email intent explicitly from marketplace services, within their PostgreSQL transaction. Deduplicate by recipient and a deterministic event key derived from the relevant bid, negotiation round, submission, cancellation, dispute, statement or contract outcome. Cut over hiring from its existing post-commit task after handling outstanding legacy tasks. Preserve existing recipients and committed-operation semantics without replaying historical hires.
+- Drain the outbox periodically with existing Redis and Celery plus a scheduler. Claim bounded work in short transactions using row locks that skip already locked rows. Use expiring claims and claim tokens, send outside database locks, and finalize only the current claim. Persist bounded retry/backoff, recover expired claims, and surface failed deliveries and pending age to operators. Pending rows survive broker outages. SMTP acceptance followed by a crash can result in duplicate delivery on retry.
+- Messaging and notification polling share the Axios client and its single in-flight token refresh per session. Chat counts are independent of notification counts. The role-aware shell exposes the notification bell, recent popover and dedicated history page. See [frontend notes](../Frontend/UI-NOTES.md#phase-3-messaging-and-notifications).
+
+### Messaging API
+
+All paths are relative to `/api/`. Identifiers in paths and responses are public UUIDs. Responses are private and carry no-store cache headers.
+
+| Endpoint | Behavior |
+| --- | --- |
+| GET or POST `bids/{bid_id}/conversation/` | GET returns the existing conversation or 404. POST accepts `{body, client_message_id}` and returns `{conversation, message}` with 201. Replaying the exact first message returns 200. An authorized competing initiation returns 409 with `conversation_id`. |
+| GET `conversations/` | Inbox ordered by last message timestamp, then a stable tie-breaker. Returns 20 items per page. Optional `q` searches job title, counterpart name and messages in scoped conversations. |
+| GET `conversations/{id}/` | Returns bid, job and matching contract references, counterpart, timestamps, last message preview, unread count, `can_send` and `send_block_reason`. The counterpart in each conversation response has a public ID, display name and nullable `photo_url` using existing profile-photo storage. |
+| GET or POST `conversations/{id}/messages/` | GET returns `{results, next}` with up to 50 messages in chronological order. Initial load starts at the latest page. Use either `before` or `after` with a same-conversation message UUID. Follow `next` in the selected direction. Optional `q` filters within this conversation. POST accepts `{body, client_message_id}` and returns the message with 201, or 200 for an identical replay. Only the sender sees the message's client key. |
+| POST `conversations/{id}/read/` | Accepts `{through_message_id}`, advances only the caller's cursor, and returns the resulting message UUID and `unread_count`. GET requests do not acknowledge messages. |
+| GET `messaging/unread/` | Returns `{unread_messages, unread_conversations}` across the caller's conversations. |
+
+Search is case-insensitive and accepts 2–100 characters after trimming. Use the last message UUID from a history or polling page as the next `after` anchor, and continue from the same anchor if polling returns an empty page. An input or malformed query returns 400, a forbidden action on a visible resource returns 403, a hidden or mismatched resource returns 404, and a lifecycle or send-key conflict returns 409.
+
+Migration `messaging.0001_initial` adds only the conversation and message tables, constraints and indexes, and applies the existing PostgreSQL UUID guard to both public identities. It depends on the jobs UUID migration. Existing marketplace rows require no backfill.
+
+### Notification API and email delivery
+
+All endpoints are authenticated, scoped to the recipient and return private, no-store responses. Identifiers in responses are public UUIDs. Navigation uses typed proposal, contract, negotiation, milestone, cancellation-request and dispute identifiers. Unused target fields are null. No outbox fields appear in the API.
+
+| Endpoint | Behavior |
+| --- | --- |
+| GET `/api/notifications/` | Newest first, 20 items per page. Optional `unread=true` filters unread entries. Each item returns `id`, `event_type`, `title`, `summary`, `created_at`, `read_at` and `target`. |
+| GET `/api/notifications/unread/` | Returns the caller's `unread_count`, independent of the messaging counter. |
+| POST `/api/notifications/{uuid}/read/` | Marks one entry as read and returns it. Replays preserve the original timestamp. A foreign or unknown UUID returns 404. |
+
+Migration `notifications.0001_initial` adds notification and email-intent tables, recipient and outbox indexes, and the existing UUID guard for notifications. It depends on the dispute and marketplace UUID migrations and does not backfill events.
+
+The business transaction writes the in-app row and any critical email intent. The worker uses the existing Celery app and Redis broker, with Beat scheduling a drain every 30 seconds. Each run recovers up to 10 expired claims and claims up to 10 ready intents, one at a time, via PostgreSQL row locks that skip locked rows. Each claim has a two-minute lease. The worker releases the database lock before SMTP and updates only the row with its current claim token. The SMTP backend uses a 20-second socket timeout.
+
+Transient failures and expired leases retry with exponential delay starting at one minute and capped at one hour, with jitter. After eight attempts, or a permanent failure, the intent stays in `FAILED`. PostgreSQL preserves pending intents through broker and worker outages. After recovery, Beat and the worker resume draining. Use `python manage.py email_outbox_status` from a restricted operator shell to inspect state totals, oldest undelivered intent and sanitized failure categories. There's no public outbox API or resend operation. SMTP acceptance followed by a crash before recording success can lead to a repeat delivery.
+
+Before deploying the new hiring path, pause marketplace writers and drain previously queued `jobs.tasks.send_hiring_emails` tasks under the old writer configuration. Apply the additive migration, deploy the new code and start one Beat scheduler with the existing Celery worker. Resume marketplace writes after confirming the new writer and worker are active. The legacy handler remains registered for pre-cutover tasks. New hires only write outbox rows. Do not replay historical hires or send both ways for a new hire.
+
+Phase 3.4 verified the application on disposable PostgreSQL with non-delivering email. Operational sign-off still requires an isolated real Redis broker, separate Celery worker processes and Beat with a shared file mailbox or local non-delivering SMTP sink. The production cutover and email delivery are deferred to Phase 7. [Acceptance record](ENVIRONMENT_RECOVERY.md#phase-34-acceptance)

@@ -97,3 +97,21 @@ Set `DEALANCER_DISPUTE_CONFLICT_TEST=1` and run the same runner for the Phase 2.
 ### Contract support navigation
 
 Cancellation and Disputes share the Contract support tab. A plain support link opens Disputes while a case is unresolved and Cancellation otherwise. The selected section is recorded in the URL for refresh and browser history. Existing request and case links select their corresponding section and retain the record UUID. The amber freeze notice links to the active case from either section and from the other contract tabs.
+
+## Phase 3 messaging and notifications
+
+Messages is available from the shared sidebar and from participant proposal and contract workspaces. The inbox and conversation sit side by side on desktop. On mobile the inbox opens first, followed by a full-width conversation with a back link and persistent composer. Both themes use the shared Dealancer tokens. The inbox, header and incoming messages use the authorized counterpart's existing profile photo. Outgoing messages use the signed-in user's photo. Both fall back to name initials when the photo is absent or fails to load.
+
+The protected workspace uses server-side inbox and thread search, bounded history pages, and a plain-text composer with a 5,000-character counter. Sending the first message starts the conversation. An initiation conflict opens the existing thread with the draft intact. Drafts stay in memory while the Messages workspace is open. Retrying unchanged text reuses its UUID. The server's lifecycle flags control the read-only state. Only focused, ordinary history at the bottom of the thread advances the read cursor. Search and inbox previews do not.
+
+The focused thread polls for messages after its most recent UUID about every five seconds. The inbox and sidebar counts poll about every 15 seconds. Polling pauses while hidden or offline and refreshes on return. The shared Axios client coordinates same-session refresh and replays at most one rejected request with the original payload. Separate browser tabs do not share the in-flight refresh.
+
+The shared top bar exposes a Notifications bell for profile-complete participants. Its popover previews the five newest entries. Each row can be marked read separately, and opening a linked entry also marks it read. Opening the popover alone leaves all entries unread. History at `/notifications` supports All and Unread filters with server pagination. Notification counts and chat counts remain separate. The current API provides no mark-all action.
+
+Typed notification targets use existing workspace routes for proposals, negotiation history, contracts, milestones, cancellation requests and disputes. Older negotiation rounds and cancellation records remain available through the destination workspace's history controls. Unknown links show an unavailable message.
+
+For notification UI checks on Windows, run `npm.cmd run test:ui -- --config=playwright.recovery.config.js tests/notifications.spec.js` from `Frontend`. The isolated PostgreSQL browser runner also accepts `DEALANCER_NOTIFICATION_TEST=1` to verify proposal and hiring notifications, deep links and persisted read state with synthetic accounts and email held in the outbox.
+
+Phase 3.4 reran 49 mocked Chrome checks across messaging, notifications, workspace and account flows. The checks exercised both themes, mobile layouts, separate unread badges, profile gating and parallel polling through a single JWT refresh. The two live Chrome scenarios on disposable PostgreSQL verified cross-role messaging with uploaded photos and initials fallback, plus proposal and hiring alerts with persisted read acknowledgements.
+
+For the mocked checks on the recovered Windows setup, run `npm.cmd run test:ui -- --config=playwright.recovery.config.js tests/messaging.spec.js --workers=2 --output=test-results/messaging` from `Frontend`. It captures light and dark desktop and mobile screenshots. For the live check, set `DEALANCER_MESSAGING_TEST=1`, `DEALANCER_PLAYWRIGHT_CONFIG=playwright.recovery.config.js` and `DJANGO_SETTINGS_MODULE=core.recovery_settings`, then use the existing isolated PostgreSQL browser runner above. The runner verifies the persisted thread, read cursor and closure with synthetic participants and in-memory email.

@@ -138,6 +138,8 @@ async function fixture(page, role = "FREELANCER", options = {}) {
     else if (path.endsWith("/submissions/")) data = {count:0,results:[],next:null};
     else if (path.endsWith("/activity/")) data = {count:0,results:[]};
     else if (path === "/contracts/") data = contracts;
+    else if (path === "/messaging/unread/") data = { unread_messages: 0, unread_conversations: 0 };
+    else if (path === "/notifications/unread/") data = { unread_count: 0 };
     else if (path === "/categories/") data = [category];
     else if (path === "/skills/") data = [{ id: 1, name: "React", category }];
     else

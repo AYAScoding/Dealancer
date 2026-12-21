@@ -29,6 +29,8 @@ import JobForm from "./pages/JobForm";
 import TwoFactorSecurity from "./components/TwoFactorSecurity";
 import Profile from "./pages/Profile";
 import WorkspaceSection from "./pages/WorkspaceSection";
+import Messages from "./pages/Messages";
+import NotificationHistory from "./pages/NotificationHistory";
 
 function App() {
   return (
@@ -85,7 +87,9 @@ function App() {
 
             {/* Shared Protected Routes */}
             <Route element={<ProtectedRoute />}>
-              {["search", "notifications", "finances", "messages"].map(
+              <Route path="/messages/:id?" element={<Messages />} />
+              <Route path="/notifications" element={<NotificationHistory />} />
+              {["search", "finances"].map(
                 (section) => (
                   <Route
                     key={section}

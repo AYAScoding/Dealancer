@@ -1,5 +1,5 @@
 import { createContext, useState, useEffect } from "react";
-import api from "../services/api";
+import api, { changeApiSession } from "../services/api";
 import { accountError } from "../services/accountErrors";
 
 // The context and provider share this module for existing consumers.
@@ -40,6 +40,7 @@ export const AuthProvider = ({ children }) => {
   const finishLogin = ({ user, tokens }) => {
     if (!user || !tokens?.access || !tokens?.refresh)
       throw new Error("Invalid login response");
+    changeApiSession();
     localStorage.setItem("accessToken", tokens.access);
     localStorage.setItem("refreshToken", tokens.refresh);
     setUser(user);
@@ -97,16 +98,20 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     const refreshToken = localStorage.getItem("refreshToken");
-    if (refreshToken) {
+    const accessToken = localStorage.getItem("accessToken");
+    changeApiSession();
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("refreshToken");
+    setUser(null);
+    if (refreshToken && accessToken) {
       try {
-        await api.post("/auth/logout/", { refresh: refreshToken });
+        await api.post("/auth/logout/", { refresh: refreshToken }, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
       } catch {
         console.error("Logout API failed, forcing local logout.");
       }
     }
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    setUser(null);
   };
 
   const refreshUser = async () => {

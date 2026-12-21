@@ -5,11 +5,6 @@ import { Badge, EmptyState, PageHeader, Tabs } from "../components/ui";
 import JobMarketplace from "./JobMarketplace";
 
 const sections = {
-  notifications: [
-    "Notifications",
-    "Job alerts are coming soon",
-    "Personalized alerts for relevant job postings are not available yet.",
-  ],
   finances: [
     "Finances",
     "Payments are not available yet",
@@ -73,9 +68,9 @@ export default function WorkspaceSection({ section }) {
       <EmptyState title={heading} description={description}>
         <Link
           className="button button-secondary"
-          to={section === "notifications" ? "/search?view=jobs" : home}
+          to={home}
         >
-          {section === "notifications" ? "Browse jobs" : "Back to home"}
+          Back to home
         </Link>
       </EmptyState>
     </>

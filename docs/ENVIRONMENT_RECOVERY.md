@@ -40,6 +40,42 @@ Open `http://localhost:5173`. The API is `http://localhost:8000/api/`. The expli
 
 Stop each server with Ctrl+C in its terminal; Ctrl+Break also stops Django. If npm asks whether to terminate the batch job, answer Y. Do not start duplicate servers on occupied ports. PostgreSQL remains a Windows service. The backend command disables automatic reloading; restart it after Python changes. Vite retains frontend hot reload.
 
+### Local messaging setup
+
+The browser runner migrates its disposable database automatically. The manual server points at the existing development database, so it needs the messaging migration separately. In the backend directory, inspect the status and migration plan before applying it.
+
+```powershell
+..\env\Scripts\python.exe -B manage.py showmigrations messaging --settings=core.local_dev_settings
+..\env\Scripts\python.exe -B manage.py migrate --plan --settings=core.local_dev_settings
+```
+
+If `messaging.0001_initial` is unchecked and the plan is the expected additive messaging migration, stop the local Django process, then run:
+
+```powershell
+..\env\Scripts\python.exe -B manage.py migrate messaging --noinput --settings=core.local_dev_settings
+..\env\Scripts\python.exe -X utf8 -B manage.py runserver localhost:8000 --noreload --settings=core.local_dev_settings
+```
+
+If the migration is already checked but the backend was started before messaging was added, restart Django with the same command. With the current server, unauthenticated GET requests to `/api/conversations/` and `/api/messaging/unread/` return JSON 401. A Django route 404 on both paths indicates that the running process does not have the current URLs. An authenticated 404 on the conversation lookup for a proposal can be expected before its first message. The existing Vite process can stay running if it targets `http://localhost:8000/api`.
+
+### Local notification setup
+
+The disposable browser runner applies the notification migration automatically. For manual development, inspect the existing database from `Backend/core` before applying a pending migration.
+
+```powershell
+..\env\Scripts\python.exe -B manage.py showmigrations notifications --settings=core.local_dev_settings
+..\env\Scripts\python.exe -B manage.py migrate --plan --settings=core.local_dev_settings
+```
+
+With the expected additive notification migration pending, stop the existing Dealancer Django process and apply it, then start one current backend process.
+
+```powershell
+..\env\Scripts\python.exe -B manage.py migrate notifications --noinput --settings=core.local_dev_settings
+..\env\Scripts\python.exe -X utf8 -B manage.py runserver localhost:8000 --noreload --settings=core.local_dev_settings
+```
+
+If the migration is already applied, restart any stale `--noreload` server. A Django route 404 on `/api/notifications/?page=1` or `/api/notifications/unread/` indicates an outdated listener. The current unauthenticated endpoint returns JSON 401. A freshly migrated database can legitimately have empty notification history because the migration does not backfill old events. In-app notifications do not require a Celery worker, Beat or SMTP.
+
 ### Local registration and email
 
 Client and freelancer registration work against the fresh development database. Each account needs its own email address, email verification and profile completion before marketplace access. Existing role and onboarding checks remain enforced.
@@ -63,7 +99,7 @@ The local settings redact verification credentials from Django request logs. The
 - The temporary accounts and only their test messages were removed. User accounts and restored uploads were not modified. The servers were left running for manual use.
 - The inbox reader's MIME decoding and private output were checked with a synthetic local message. The test did not open Notepad or print its message contents.
 
-Registration, verification, password-reset messaging and local task logic can be exercised now. Real Redis publication, independent worker execution, broker persistence/retries and Redis result retrieval remain unavailable. Hiring emails run synchronously into the local mailbox in this mode; that is a development substitute, not proof of queue/worker integration. No worker should be started with the local in-memory broker.
+Registration, verification and password-reset mail can be checked in the local mailbox. Phase 3.3 hiring writes a pending outbox record with the marketplace operation. Eager tasks do not start the periodic drain. Use the isolated PostgreSQL tests for delivery and retry checks. Do not start a worker with the local in-memory broker. Real Redis publication, worker consumption and scheduler recovery require separate verification.
 
 ## Explicit verification settings
 
@@ -170,5 +206,27 @@ These exclusions deliberately separate the mocked suite from database-integrated
 ## Deferred checks
 
 Without Redis, broker connectivity, task publication to Redis, Celery worker discovery/consumption, asynchronous hiring email execution and Redis result retrieval cannot be verified. Eager-task results cover local task logic only. WSL/Ubuntu and Redis installation remain deferred at the owner's request. No real SMTP delivery is authorized or tested.
+
+## Phase 3.4 acceptance
+
+The application checks passed at `7e08b509` with two additional acceptance tests added for finalization. The acceptance work left production code and the existing development database unchanged.
+
+| Check | Result |
+| --- | --- |
+| `manage.py test messaging notifications jobs contracts users --settings=core.recovery_settings --noinput` | 131 existing tests passed on disposable PostgreSQL |
+| `manage.py test notifications.test_cutover messaging.tests.MessagingTests.test_either_participant_can_initiate_after_hiring --settings=core.recovery_settings --noinput` | 2 additional tests passed on disposable PostgreSQL |
+| Django checks and `makemigrations --check --dry-run` | Passed, with no model drift |
+| Chrome production preview with `tests/messaging.spec.js tests/notifications.spec.js tests/workspace.spec.js tests/account-security.spec.js` | 49 mocked browser tests passed. Frontend lint and build passed. Vite still reports its existing chunk-size warning. |
+| Isolated browser runner with `DEALANCER_MESSAGING_TEST=1` and separately with `DEALANCER_NOTIFICATION_TEST=1` | One live case passed in each mode. The runner verified a persisted conversation and read cursor after contract closure, and persisted proposal and hire read acknowledgements with the email intent still pending. |
+
+The PostgreSQL tests verified participant-only UUID access, recipient isolation, messaging profile completion, monotonic unread cursors, idempotent retries, concurrent initiation and message sending versus closure. They also exercised proposal, negotiation, hiring, milestone, cancellation and dispute notifications, transaction rollback, deduplication, and consolidated closure email intent. The browser checks confirmed avatars and initials, light and dark themes, mobile layouts, deep links, bell preview, pagination, separate unread badges, no Notifications sidebar entry, and concurrent polling sharing one token refresh.
+
+The hiring cutover rehearsal emulated a legacy writer in the pre-notification schema on a disposable database. The published legacy task waited in an isolated memory broker until an embedded Celery worker consumed it. A temporary file mailbox captured messages for the hired freelancer and the rejected applicant. Applying the notification migration did not backfill historical records. A subsequent hire succeeded while publication was configured to fail. It produced one pending intent for each expected recipient, and draining twice through the embedded worker captured exactly one email per intent. This exercised the compatibility handler and cutover order without executing a production cutover.
+
+### Operational acceptance still open
+
+Local probes found no reachable Redis listener on IPv4 or IPv6 loopback at port 6379. No Redis server executable was found on the Windows PATH, in the checked common install locations, or on the PATH in the installed Ubuntu and Ubuntu 24.04 WSL distributions. No service was installed or configured. The PostgreSQL tests exercised concurrent claims, transient and permanent failures, retry exhaustion and expired leases. They did not exercise those cases through real Redis or across independent Celery processes.
+
+Before final release acceptance, provision or identify an isolated Redis broker and run independent Celery workers and one Beat scheduler against disposable PostgreSQL with a shared file mailbox or non-delivering SMTP sink. Exercise committed delivery, worker and broker outages and resumption, failure classification, exhaustion, lease recovery and concurrent claims over that setup. The [hiring cutover procedure](ARCHITECTURE.md#notification-api-and-email-delivery) remains a deployment prerequisite. Production email delivery and the production cutover are deferred to Phase 7. A crash after SMTP acceptance can lead to a duplicate on retry.
 
 Context7 and Playwright MCP configuration remain absent. Existing repository Playwright tests do not require either MCP server.

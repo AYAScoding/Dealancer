@@ -4,9 +4,9 @@ from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from contracts.services import InvalidMilestonePlan, create_execution_milestones
+from notifications.events import Event, record
 
 from .models import Bid, Contract, Job, NegotiationRequest
-from .tasks import send_hiring_emails
 
 
 class MarketplaceConflict(APIException):
@@ -66,8 +66,13 @@ def accept_bid(actor, job_id, bid_id, version_id=None, negotiation_id=None):
         create_execution_milestones(contract)
     except InvalidMilestonePlan as error:
         raise MarketplaceConflict(str(error)) from error
-    transaction.on_commit(lambda: send_hiring_emails.delay(job.pk, bid.pk), robust=True)
     bid.job = job
+    record(Event.HIRED, f"bid:{bid.public_id}:hired", bid, (bid.freelancer,), contract=contract)
+    rejected = job.bids.filter(status=Bid.Status.REJECTED).select_related("freelancer")
+    for applicant in rejected.iterator():
+        applicant.job = job
+        record(Event.PROPOSAL_REJECTED_BY_HIRE, f"bid:{applicant.public_id}:rejected-by-hire",
+               applicant, (applicant.freelancer,))
     return bid
 
 

@@ -209,7 +209,7 @@ class ConcurrentNegotiationTests(NegotiationFlow, TransactionTestCase):
             finally:
                 connections.close_all()
 
-        with patch("jobs.services.send_hiring_emails.delay"), ThreadPoolExecutor(2) as pool:
+        with ThreadPoolExecutor(2) as pool:
             outcomes = list(pool.map(compete, paths))
         codes, pids = zip(*outcomes)
         self.assertNotEqual(*pids)

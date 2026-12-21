@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Coins, Layers, History, FileText, Pencil } from "lucide-react";
+import { ArrowLeft, CalendarDays, Coins, Layers, History, FileText, MessageCircle, Pencil } from "lucide-react";
 import { AuthContext } from "../context/AuthContext";
 import ProposalReview from "../components/ProposalReview";
 import { Alert, LoadingState, StatusBadge } from "../components/ui";
@@ -47,7 +47,7 @@ function Workspace({id,user}) {
     <Link className="cw-back" to={`/${owner?"client":"freelancer"}/dashboard?tab=proposals`}><ArrowLeft size={17}/> Back to proposals</Link>
     {state?.submitted && <Alert variant="success">Your proposal was submitted successfully.</Alert>}
     {error ? <Alert>{error} <button onClick={()=>{setError("");retry(n=>n+1);}}>Retry</button></Alert> : !bid ? <LoadingState/> : <>
-    <header className="cw-heading"><div><h1>{job.title}</h1><p>{owner?"Proposal from "+bid.freelancer:"Client: "+job.client}</p></div><StatusBadge status={bid.status}/></header>
+    <header className="cw-heading"><div><h1>{job.title}</h1><p>{owner?"Proposal from "+bid.freelancer:"Client: "+job.client}</p></div><div className="messaging-workspace-actions"><StatusBadge status={bid.status}/><Link className="button button-secondary" to={`/messages?proposal=${bid.id}`}><MessageCircle size={17} aria-hidden="true"/> Messages</Link></div></header>
     <dl className="cw-facts"><div><Coins/><dt>{hourly?"Hourly rate":"Proposed amount"}</dt><dd>{proposalPrice(bid.proposed_amount)}{hourly && " / hour"}</dd></div><div><CalendarDays/><dt>Estimated duration</dt><dd>{bid.estimated_days} days</dd></div><div><Layers/><dt>Milestones</dt><dd>{plan.length}</dd></div></dl>
     <nav className="cw-tabs" aria-label="Proposal sections">{[["Proposal",null,Pencil],["Negotiation history","history",History],["Job brief","brief",FileText]].map(([label,key,Icon])=><Link key={label} aria-current={(tab===key || (!key && !["brief","history"].includes(tab)))?"page":undefined} to={key?root+"?tab="+key:root}><Icon size={18}/>{label}</Link>)}</nav>
     {tab==="brief" ? <section className="cw-panel"><h2>Job brief</h2><p className="cw-copy">{job.description}</p><Link className="cd-open" to={"/jobs/"+job.id}>View project</Link></section> :

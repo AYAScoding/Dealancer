@@ -28,6 +28,137 @@ async function openParticipant(browser, email, start) {
   return page;
 }
 
+test("notification recipients see real proposal and hire events and open their workspaces", async ({ browser }) => {
+  test.skip(process.env.DEALANCER_NOTIFICATION_TEST !== "1", "Use the focused notification runner.");
+  test.setTimeout(60000);
+  const client = await openParticipant(browser, "client@example.invalid", "/client/dashboard");
+  const freelancer = await openParticipant(browser, "freelancer@example.invalid", "/freelancer/dashboard");
+  const post = async (page, path, data) => {
+    const token = await page.evaluate(() => localStorage.getItem("accessToken"));
+    return page.request.post(api + path, { headers: { Authorization: `Bearer ${token}` }, data });
+  };
+  const submitted = await post(freelancer, "/bids/", {
+    job: process.env.DEALANCER_JOB_ID, cover_letter: "Prepare a design handoff.", proposed_amount: "300.00", estimated_days: 8,
+  });
+  expect(submitted.status()).toBe(201);
+  const bid = (await submitted.json()).id;
+
+  async function openUpdate(page, title, path) {
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button", { name: "Notifications (1 unread)", exact: true }).click();
+    const link = page.getByRole("region", { name: "Notifications", exact: true }).getByRole("link", { name: new RegExp(title) });
+    await expect(link).toHaveAttribute("href", path);
+    const saved = page.waitForResponse(response => response.request().method() === "POST"
+      && response.url().includes("/api/notifications/") && response.url().endsWith("/read/"));
+    await link.click();
+    expect((await saved).status()).toBe(200);
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+    await page.goto("/notifications?unread=true");
+    await expect(page.getByText("You’re all caught up")).toBeVisible();
+  }
+
+  await openUpdate(client, "New proposal", `/proposals/${bid}`);
+  const hired = await post(client, `/bids/${bid}/accept/`, {});
+  expect(hired.status()).toBe(200);
+  await openUpdate(freelancer, "Proposal accepted", /\/contracts\/[0-9a-f-]+$/);
+});
+
+test("messaging participants keep one conversation through hiring and closure", async ({ browser }) => {
+  test.skip(process.env.DEALANCER_MESSAGING_TEST !== "1", "Use the focused messaging runner.");
+  test.setTimeout(90000);
+  const client = await openParticipant(browser, "client@example.invalid", "/messages");
+  const freelancer = await openParticipant(browser, "freelancer@example.invalid", "/messages");
+  const post = async (page, path, data) => {
+    const token = await page.evaluate(() => localStorage.getItem("accessToken"));
+    return page.request.post(api + path, { headers: { Authorization: `Bearer ${token}` }, data });
+  };
+  const proposal = await post(freelancer, "/bids/", {
+    job: process.env.DEALANCER_JOB_ID, cover_letter: "Prepare a design handoff.", proposed_amount: "300.00", estimated_days: 8,
+  });
+  expect(proposal.status()).toBe(201);
+  const bid = (await proposal.json()).id;
+  await freelancer.goto(`/proposals/${bid}`);
+  const messagesEntry = page => page.getByRole("main").getByRole("link", { name: "Messages", exact: true });
+  await messagesEntry(freelancer).click();
+  await expect(freelancer.getByText("Messaging cannot be started from this proposal.")).toBeVisible();
+  await client.goto(`/proposals/${bid}`);
+  await messagesEntry(client).click();
+  const send = async (page, text) => {
+    await page.getByRole("textbox", { name: "Message", exact: true }).fill(text);
+    await button(page, "Send").click();
+    await expect(page.getByLabel("Message history").getByText(text)).toBeVisible();
+  };
+  await send(client, "Could we discuss the design handoff?");
+  const thread = new URL(client.url()).pathname;
+  const hired = await post(client, `/bids/${bid}/accept/`, {});
+  expect(hired.status()).toBe(200);
+  await expect(client.getByRole("link", { name: "View contract" })).toBeVisible({ timeout: 10000 });
+  const contractPath = await client.getByRole("link", { name: "View contract" }).getAttribute("href");
+  await freelancer.goto(contractPath);
+  await messagesEntry(freelancer).click();
+  await expect(freelancer).toHaveURL(thread);
+  await freelancer.bringToFront();
+  await send(freelancer, "Yes, I will prepare a handoff outline.");
+  await client.bringToFront();
+  await expect(client.getByLabel("Message history").getByText("Yes, I will prepare a handoff outline.")).toBeVisible({ timeout: 10000 });
+  await send(client, "Thanks. Let’s keep the notes in this conversation.");
+  const acknowledged = freelancer.waitForResponse(response => response.request().method() === "POST"
+    && response.url().includes("/read/") && response.ok());
+  await freelancer.bringToFront();
+  await freelancer.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await acknowledged;
+  await expect(freelancer.getByLabel("Message history").getByText("Thanks. Let’s keep the notes in this conversation.")).toBeVisible();
+  function avatars(page, name) {
+    return [
+      page.getByRole("complementary", { name: "Conversations" }).getByRole("link", { name: new RegExp(name) }).locator(".avatar"),
+      page.locator(".msg-thread-header .avatar"),
+      page.locator(".msg-event:not(.msg-own) .avatar").first(),
+    ];
+  }
+  for (const [page, name, initials] of [[client, "Jordan Lee", "JL"], [freelancer, "Alex Morgan", "AM"]]) {
+    for (const avatar of avatars(page, name)) await expect(avatar).toHaveText(initials);
+  }
+  const uploadPhoto = async (page, role) => {
+    await page.goto("/profile");
+    await page.getByLabel("Upload profile photo").setInputFiles(join(process.env.DEALANCER_SAMPLES, `${role}-avatar.png`));
+    const [saved] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === "PATCH"
+        && response.url().endsWith("/auth/me/profile/")),
+      button(page, "Save photo").click(),
+    ]);
+    expect(saved.ok()).toBe(true);
+    return (await saved.json()).photo;
+  };
+  const freelancerPhoto = await uploadPhoto(freelancer, "freelancer");
+  const clientPhoto = await uploadPhoto(client, "client");
+  expect(clientPhoto).not.toEqual(freelancerPhoto);
+  for (const [page, name, counterpartPhoto, ownPhoto, theme] of [
+    [client, "Jordan Lee", freelancerPhoto, clientPhoto, "light"],
+    [freelancer, "Alex Morgan", clientPhoto, freelancerPhoto, "dark"],
+  ]) {
+    await page.goto(thread);
+    if (theme === "dark") await button(page, "Switch to dark theme").click();
+    for (let visit = 0; visit < 2; visit++) {
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const images = [...avatars(page, name).map(avatar => avatar.locator("img")), page.locator(".msg-own .avatar img").first()];
+      for (const [index, photo] of images.entries()) {
+        await expect(photo).toHaveAttribute("src", index === 3 ? ownPhoto : counterpartPhoto);
+        await expect.poll(() => photo.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+      }
+      if (visit === 0) await page.reload();
+    }
+  }
+  const pending = await post(client, `${contractPath}/cancellations/`, { reason: "Schedule changed." });
+  expect(pending.status()).toBe(201);
+  const requestId = (await pending.json()).id;
+  const cancelled = await post(freelancer, `${contractPath}/cancellations/${requestId}/respond/`, { decision: "APPROVE" });
+  expect(cancelled.status()).toBe(200);
+  await expect(freelancer.getByText("This conversation is read-only.")).toBeVisible({ timeout: 10000 });
+  await expect(freelancer.getByLabel("Message history").getByText("Could we discuss the design handoff?")).toBeVisible();
+});
+
 test("two participants negotiate, agree and hire the reviewed version", async ({ browser }, testInfo) => {
   test.setTimeout(process.env.DEALANCER_DISPUTE_TEST==="1" ? 240000 : 180000);
   const path = `/jobs/${process.env.DEALANCER_JOB_ID}`;

@@ -4,6 +4,8 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from notifications.events import Event, record
+
 from .models import Bid, Job, NegotiationRequest
 from .proposals import publish_terms
 from .services import MarketplaceConflict, lock_job
@@ -42,7 +44,14 @@ def request_conditions(actor, job_id, bid_id, proposal_version_id, comment, prev
     previous = bid.negotiations.order_by("-pk").first()
     if previous_round_id != (previous.public_id if previous else None) or (previous and previous.state in NegotiationRequest.unresolved):
         raise MarketplaceConflict("Review the latest round before opening another request.")
-    return bid.negotiations.create(target_version=bid.current_version, client_comment=comment)
+    return new_round(bid, comment)
+
+
+def new_round(bid, comment):
+    negotiation = bid.negotiations.create(target_version=bid.current_version, client_comment=comment)
+    record(Event.NEGOTIATION_REQUESTED, f"round:{negotiation.public_id}:requested", bid,
+           (bid.freelancer,), negotiation=negotiation)
+    return negotiation
 
 
 @transaction.atomic
@@ -71,6 +80,9 @@ def respond(actor, job_id, bid_id, round_id, proposal_version_id, decision, comm
     negotiation.response_comment = comment
     negotiation.responded_at = now
     negotiation.save(update_fields=["response", "response_version", "response_comment", "responded_at", "state", "resolved_at"])
+    event = {Response.COUNTER: Event.NEGOTIATION_COUNTERED, Response.ACCEPT: Event.NEGOTIATION_ACCEPTED,
+             Response.DECLINE: Event.NEGOTIATION_DECLINED}[decision]
+    record(event, f"round:{negotiation.public_id}:responded", bid, (bid.job.client,), negotiation=negotiation)
     return negotiation
 
 
@@ -84,5 +96,7 @@ def review_counter(actor, job_id, bid_id, round_id, proposal_version_id, decisio
     negotiation.resolved_at = timezone.now()
     negotiation.save(update_fields=["state", "resolved_at"])
     if decision == "REQUEST_CHANGES":
-        return bid.negotiations.create(target_version=bid.current_version, client_comment=comment)
+        return new_round(bid, comment)
+    event = Event.COUNTEROFFER_AGREED if decision == "AGREE" else Event.COUNTEROFFER_DECLINED
+    record(event, f"round:{negotiation.public_id}:reviewed", bid, (bid.freelancer,), negotiation=negotiation)
     return negotiation

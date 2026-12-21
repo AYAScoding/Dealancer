@@ -9,6 +9,8 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/", include("jobs.urls")),
+    path("api/", include("messaging.urls")),
+    path("api/", include("notifications.urls")),
 ]
 from django.conf import settings
 from django.conf.urls.static import static

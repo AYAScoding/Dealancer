@@ -17,7 +17,7 @@ These are intended invariants for future changes, not claims that all legacy cod
 - States: jobs `OPEN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`; bids `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN`; contracts `ACTIVE`, `COMPLETED`, `CANCELLED`. Terminal records must not silently reopen.
 - Hiring must atomically accept the selected pending bid, reject other pending bids, move the job to `IN_PROGRESS` and create exactly one matching contract at the accepted amount. Lock and recheck competing rows inside `transaction.atomic()` using `select_for_update()`; return a controlled conflict for stale requests. An atomic block or `get_or_create()` alone does not ensure competing hires are safe.
 - Keep linked job/contract transitions consistent within one transaction. An active contract can be cancelled by mutual consent or an independent moderator's dispute ruling. Only approval of the last outstanding milestone completes a contract and its job.
-- Queue hiring email/notifications after commit, preferably using `transaction.on_commit`. A queue failure must not report a committed hire as failed; tasks should be retry-safe and observable.
+- A queue failure must not report a committed hire as failed. In-app notifications and email intent are persisted inside the marketplace transaction. Email dispatch runs asynchronously after commit.
 - Keep database uniqueness and foreign keys as well as serializer checks. Add constraints/migrations with focused tests and assess existing rows first. Use historical models in data migrations and plan rollback/data preservation. Review cascades before deleting users/jobs/bids linked to contracts; do not erase marketplace history to clear a constraint.
 
 ## Proposal versions and direct hire
@@ -87,3 +87,32 @@ One OPEN or UNDER_REVIEW dispute freezes submissions, reviews and cancellation a
 | CANCEL | Cancel the job and contract and close unfinished milestones. Preserve approved work and all evidence. |
 
 The ruling records the actual moderator as reviewer. A previously reviewed version cannot be reviewed again. If there is no eligible submission, the available outcomes are RESUME and CANCEL. RESOLVED disputes remain readable and immutable. No financial, refund or appeal action follows a decision.
+
+## Phase 3 messaging and notification rules
+
+Messaging, in-app notifications and the critical-email outbox are implemented.
+
+- One private conversation per Bid survives proposal revisions and hiring. On an open, unhired job, only the client may initiate after proposal submission while the bid is pending. Either participant may initiate for the matching accepted bid on an active contract with an in-progress job. The first message and conversation commit together. Both participants may send once initiated while eligible, including during pending cancellation and active disputes.
+- Rejected and withdrawn proposals, cancelled jobs (even with pending bids), and completed or cancelled contracts retain read-only message history. A hire through a different bid grants no messaging rights on competing bids. Participants may still update their own read state for existing history.
+- All messaging operations retain the existing authenticated account and profile-completion requirements. Messages are plain text, nonblank, and at most 5,000 characters. Chat uses HTTP polling with paginated history, scoped search and private unread cursors. WebSockets are outside Phase 3. Count only messages from the other participant beyond the caller's cursor. Phase 3 excludes attachments, read receipts, typing indicators and online presence.
+- Persist recipient notifications in the same transaction as the marketplace outcome. Use deterministic keys per recipient and event. Chat only affects messaging unread counts.
+
+| Event | In-app recipients | Critical email recipients |
+| --- | --- | --- |
+| Proposal submitted | Job owner | None |
+| Hire and hiring-related proposal rejection | Hired freelancer and each rejected applicant receive their respective outcome | Same recipients |
+| Negotiation request or request for changes | Freelancer | None |
+| Freelancer negotiation response | Client | None |
+| Client counteroffer decision | Freelancer | None |
+| Milestone submission or resubmission | Client | None |
+| Milestone revision request or approval | Freelancer | None |
+| Contract completion or cancellation | Both participants | Both participants |
+| Cancellation requested | Other participant | Other participant |
+| Cancellation withdrawn or declined | Other participant | None |
+| Cancellation approved | Both participants through the contract-cancelled entry linked to the request | Both through the contract-cancelled email |
+| Dispute opened | Other participant | Other participant |
+| Dispute review starts | Both participants | None |
+| Dispute evidence submitted | Other participant | None |
+| Dispute resolved | Both participants | Both participants, consolidated with closure email when applicable |
+
+A dispute ruling that completes or cancels a contract retains distinct resolution and closure entries in-app and produces one consolidated critical email per recipient. A ruling that records a milestone review also emits the corresponding in-app review event. Automatic cancellation obsolescence is covered by the triggering event. Account verification and password reset are separate from marketplace notifications.

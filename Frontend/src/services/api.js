@@ -1,81 +1,63 @@
 import axios from "axios";
 
-// Default configuration for the axios instance
 const apiBase = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api";
 const api = axios.create({
   baseURL: apiBase,
-  headers: {
-    "Content-Type": "application/json",
-  },
+  headers: { "Content-Type": "application/json" },
+});
+const noRefresh = ["/auth/login/", "/auth/2fa/confirm/", "/auth/token/refresh/", "/auth/logout/"];
+let session = 0;
+let refreshing;
+
+export function changeApiSession() {
+  session += 1;
+  refreshing = undefined;
+}
+
+api.interceptors.request.use(config => {
+  if (config.data instanceof FormData) config.headers.delete("Content-Type");
+  if (config.session != null && config.session !== session) throw new axios.CanceledError();
+  config.session = session;
+  const token = localStorage.getItem("accessToken");
+  if (token && !noRefresh.includes(config.url)) config.headers.Authorization = `Bearer ${token}`;
+  return config;
 });
 
-// Attach the access token to requests
-api.interceptors.request.use(
-  (config) => {
-    if (config.data instanceof FormData) config.headers.delete("Content-Type");
-    const token = localStorage.getItem("accessToken");
-    if (token && !["/auth/login/", "/auth/2fa/confirm/"].includes(config.url)) {
-      config.headers.Authorization = `Bearer ${token}`;
+function refreshAccess() {
+  if (refreshing) return refreshing;
+  const generation = session;
+  const refresh = localStorage.getItem("refreshToken");
+  const promise = (async () => {
+    try {
+      if (!refresh) throw new Error("Session unavailable");
+      const { data } = await axios.post(`${apiBase}/auth/token/refresh/`, { refresh }, { timeout: 10000 });
+      if (generation !== session || refresh !== localStorage.getItem("refreshToken")) return;
+      localStorage.setItem("accessToken", data.access);
+      if (data.refresh) localStorage.setItem("refreshToken", data.refresh);
+    } catch {
+      if (generation !== session || refresh !== localStorage.getItem("refreshToken")) return;
+      changeApiSession();
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+      window.dispatchEvent(new Event("auth-expired"));
     }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  },
-);
+  })();
+  refreshing = promise;
+  void promise.finally(() => { if (refreshing === promise) refreshing = undefined; });
+  return promise;
+}
 
-// Capture 401s, attempt to refresh the token, and replay the request
-api.interceptors.response.use(
-  (response) => {
-    return response;
-  },
-  async (error) => {
-    const originalRequest = error.config;
-
-    // Avoid infinite loops if the refresh point itself fails
-    if (
-      error.response &&
-      error.response.status === 401 &&
-      !originalRequest._retry &&
-      originalRequest.url !== "/auth/token/refresh/" &&
-      !["/auth/login/", "/auth/2fa/confirm/"].includes(originalRequest.url)
-    ) {
-      originalRequest._retry = true;
-
-      const refreshToken = localStorage.getItem("refreshToken");
-      if (refreshToken) {
-        try {
-          const response = await axios.post(
-            `${apiBase}/auth/token/refresh/`,
-            {
-              refresh: refreshToken,
-            },
-          );
-
-          // Store the new token
-          const newAccessToken = response.data.access;
-          localStorage.setItem("accessToken", newAccessToken);
-          if (response.data.refresh)
-            localStorage.setItem("refreshToken", response.data.refresh);
-
-          // Update the failed request and retry it
-          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-          return api(originalRequest);
-        } catch {
-          // Refresh token expired or is invalid
-          console.error("Refresh token failed.");
-          localStorage.removeItem("accessToken");
-          localStorage.removeItem("refreshToken");
-          window.dispatchEvent(new Event("auth-expired")); // Custom event for AuthContext to pick up
-        }
-      } else {
-        // No refresh token found, force clear
-        localStorage.removeItem("accessToken");
-      }
-    }
-
-    return Promise.reject(error);
-  },
-);
+api.interceptors.response.use(response => response, async error => {
+  const request = error.config;
+  if (error.response?.status !== 401 || !request || request._retry
+      || request.signal?.aborted || request.session !== session || noRefresh.includes(request.url)) {
+    throw error;
+  }
+  request._retry = true;
+  const token = localStorage.getItem("accessToken");
+  if (!token || request.headers.Authorization === `Bearer ${token}`) await refreshAccess();
+  if (request.session !== session || request.signal?.aborted || !localStorage.getItem("accessToken")) throw error;
+  return api(request);
+});
 
 export default api;

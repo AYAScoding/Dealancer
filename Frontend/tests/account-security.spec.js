@@ -118,6 +118,10 @@ async function routes(page, { signedIn = false, expired = false } = {}) {
         photo = `data:image/png;base64,${pixel}`;
       }
       data = { company_name: "Studio", industry: "Design", website: "", photo };
+    } else if (path === "/api/messaging/unread/") {
+      data = { unread_messages: 0, unread_conversations: 0 };
+    } else if (path === "/api/notifications/unread/") {
+      data = { unread_count: 0 };
     } else if (
       ["/api/jobs/my_jobs/", "/api/bids/", "/api/contracts/"].includes(path)
     )
