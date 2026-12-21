@@ -1,6 +1,6 @@
 # Dealancer project status
 
-The Phase 2 release tag `v0.2.0` points to the merge `d7edaaf`. The current `main` baseline is `e80dabc` (environment recovery), and `feature/messaging-notifications` starts from that baseline. [Phase 2 acceptance record](#phase-25d3c-final-acceptance)
+The Phase 2 release tag `v0.2.0` points to the merge `d7edaaf`. Phase 3 started from `e80dabc`, the environment recovery commit on `main`. [Phase 2 acceptance record](#phase-25d3c-final-acceptance)
 
 Phase 3.1 is complete. Phase 3.2 messaging is accepted at `11dedd7c`. The notification backend and outbox are checkpointed at `bde7228`, and the Phase 3.3 notification frontend and local integration fix are accepted. See the [business rules](docs/BUSINESS_RULES.md#phase-3-messaging-and-notification-rules), [notification API and hiring cutover](docs/ARCHITECTURE.md#notification-api-and-email-delivery), and [frontend notes](Frontend/UI-NOTES.md#phase-3-messaging-and-notifications).
 
@@ -9,9 +9,9 @@ Phase 3.1 is complete. Phase 3.2 messaging is accepted at `11dedd7c`. The notifi
 | 3.1 | Architecture, documentation and branch preparation | Complete |
 | 3.2 | Messaging backend and frontend | Complete |
 | 3.3 | Notifications backend, email outbox and frontend | Complete |
-| 3.4 | Integration, security acceptance and merge | Pending |
+| 3.4 | Integration, security acceptance and merge | Application acceptance complete. Operational recovery verification deferred |
 
-Release integration, operational Redis/Celery recovery and merge remain pending.
+**Phase 3.4 acceptance.** At `7e08b509`, all 131 existing Django regressions and two additional acceptance tests passed on disposable PostgreSQL. All 49 mocked Chrome tests and both disposable PostgreSQL browser scenarios passed. The hiring cutover rehearsal passed with an isolated memory broker, embedded Celery worker and temporary file mailbox. Final release acceptance stays open until real Redis, independent Celery workers and Beat pass the outage and recovery checks. No Redis listener or existing server executable was found. Production email delivery is deferred to Phase 7. [Acceptance scope and operational prerequisites](docs/ENVIRONMENT_RECOVERY.md#phase-34-acceptance)
 
 **Phase 3.2 backend verification.** All 63 targeted messaging and marketplace regression tests passed on disposable PostgreSQL, including concurrent initiation and both send-versus-final-approval lock orders. Django checks passed and the migration dry run found no drift. OpenAPI validation completed with existing account serializer and marketplace schema diagnostics. The new migration was exercised on the disposable database.
 

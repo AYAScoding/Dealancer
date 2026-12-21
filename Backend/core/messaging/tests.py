@@ -118,6 +118,18 @@ class MessagingTests(MessagingFixtures, TestCase):
         self.api.force_authenticate(self.owner)
         self.assertEqual(self.send(url).status_code, 201)
 
+    def test_either_participant_can_initiate_after_hiring(self):
+        for starter in (self.owner, self.first):
+            with self.subTest(role=starter.role):
+                self.job = self.make_job()
+                self.bid = self.make_bid(self.first)
+                self.api.force_authenticate(self.owner)
+                self.hire_contract()
+                self.assertEqual(self.api.get(bid_path(self.bid)).status_code, 404)
+                self.api.force_authenticate(starter)
+                _, message = self.start()
+                self.assertEqual(message["sender_id"], str(starter.pk))
+
     def test_pending_and_approved_cancellation(self):
         contract = self.hire_contract()
         path = f"/api/contracts/{contract.public_id}/cancellations/"

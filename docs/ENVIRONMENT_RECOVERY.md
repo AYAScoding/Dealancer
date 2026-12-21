@@ -207,4 +207,26 @@ These exclusions deliberately separate the mocked suite from database-integrated
 
 Without Redis, broker connectivity, task publication to Redis, Celery worker discovery/consumption, asynchronous hiring email execution and Redis result retrieval cannot be verified. Eager-task results cover local task logic only. WSL/Ubuntu and Redis installation remain deferred at the owner's request. No real SMTP delivery is authorized or tested.
 
+## Phase 3.4 acceptance
+
+The application checks passed at `7e08b509` with two additional acceptance tests added for finalization. The acceptance work left production code and the existing development database unchanged.
+
+| Check | Result |
+| --- | --- |
+| `manage.py test messaging notifications jobs contracts users --settings=core.recovery_settings --noinput` | 131 existing tests passed on disposable PostgreSQL |
+| `manage.py test notifications.test_cutover messaging.tests.MessagingTests.test_either_participant_can_initiate_after_hiring --settings=core.recovery_settings --noinput` | 2 additional tests passed on disposable PostgreSQL |
+| Django checks and `makemigrations --check --dry-run` | Passed, with no model drift |
+| Chrome production preview with `tests/messaging.spec.js tests/notifications.spec.js tests/workspace.spec.js tests/account-security.spec.js` | 49 mocked browser tests passed. Frontend lint and build passed. Vite still reports its existing chunk-size warning. |
+| Isolated browser runner with `DEALANCER_MESSAGING_TEST=1` and separately with `DEALANCER_NOTIFICATION_TEST=1` | One live case passed in each mode. The runner verified a persisted conversation and read cursor after contract closure, and persisted proposal and hire read acknowledgements with the email intent still pending. |
+
+The PostgreSQL tests verified participant-only UUID access, recipient isolation, messaging profile completion, monotonic unread cursors, idempotent retries, concurrent initiation and message sending versus closure. They also exercised proposal, negotiation, hiring, milestone, cancellation and dispute notifications, transaction rollback, deduplication, and consolidated closure email intent. The browser checks confirmed avatars and initials, light and dark themes, mobile layouts, deep links, bell preview, pagination, separate unread badges, no Notifications sidebar entry, and concurrent polling sharing one token refresh.
+
+The hiring cutover rehearsal emulated a legacy writer in the pre-notification schema on a disposable database. The published legacy task waited in an isolated memory broker until an embedded Celery worker consumed it. A temporary file mailbox captured messages for the hired freelancer and the rejected applicant. Applying the notification migration did not backfill historical records. A subsequent hire succeeded while publication was configured to fail. It produced one pending intent for each expected recipient, and draining twice through the embedded worker captured exactly one email per intent. This exercised the compatibility handler and cutover order without executing a production cutover.
+
+### Operational acceptance still open
+
+Local probes found no reachable Redis listener on IPv4 or IPv6 loopback at port 6379. No Redis server executable was found on the Windows PATH, in the checked common install locations, or on the PATH in the installed Ubuntu and Ubuntu 24.04 WSL distributions. No service was installed or configured. The PostgreSQL tests exercised concurrent claims, transient and permanent failures, retry exhaustion and expired leases. They did not exercise those cases through real Redis or across independent Celery processes.
+
+Before final release acceptance, provision or identify an isolated Redis broker and run independent Celery workers and one Beat scheduler against disposable PostgreSQL with a shared file mailbox or non-delivering SMTP sink. Exercise committed delivery, worker and broker outages and resumption, failure classification, exhaustion, lease recovery and concurrent claims over that setup. The [hiring cutover procedure](ARCHITECTURE.md#notification-api-and-email-delivery) remains a deployment prerequisite. Production email delivery and the production cutover are deferred to Phase 7. A crash after SMTP acceptance can lead to a duplicate on retry.
+
 Context7 and Playwright MCP configuration remain absent. Existing repository Playwright tests do not require either MCP server.

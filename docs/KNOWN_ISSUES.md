@@ -89,5 +89,5 @@ Participants can open disputes, submit evidence and read decisions in Contract s
 ## Phase 3 readiness
 
 - The Notifications history supports individual read acknowledgements. The API has no mark-all-read operation. Negotiation links open the proposal's negotiation history.
-- Redis, an independent Celery worker and the Beat scheduler still require an operational recovery check. The local eager settings do not exercise those processes. Review the [hiring cutover](ARCHITECTURE.md#notification-api-and-email-delivery) before deploying the new writer. [Environment recovery](ENVIRONMENT_RECOVERY.md)
+- Operational acceptance is blocked on a real Redis broker, independent Celery workers and Beat. Neither loopback address answered on port 6379 and no Redis server executable was found in the checked Windows paths or either installed WSL distribution. The local eager settings do not exercise the broker or scheduler. Review the [hiring cutover](ARCHITECTURE.md#notification-api-and-email-delivery) before deploying the new writer. Production email delivery is deferred to Phase 7. [Acceptance record](ENVIRONMENT_RECOVERY.md#phase-34-acceptance)
 - Polling shares token refresh within a browser tab. SMTP cannot guarantee exactly-once delivery, even with unique email intent in PostgreSQL.
